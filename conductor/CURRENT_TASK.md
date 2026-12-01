@@ -9,15 +9,15 @@
 - Verification: serial `bash meta/check-harness.sh` exited 0 (6 shell suites, 19 evaluator tests, 9 parser tests). Protected-file hash comparison not run this pass.
 
 ## A298
-- Date: 2026-11-30. `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`, `HOMEBREW_NO_ANALYTICS=1` set. No services, audio, browser settings, PRs, merges, deployment or paid calls.
-- Reconcile: fast-forwarded `main` from `737748c` to `fbb6bd8` (`--ff-only`, task record stashed and popped cleanly). Preserved unrelated unstaged edits (`README.md`, `shared/AGENTS.md`, `shared/core_profile.md`, `shared/hooks/{agent_gates.py,codex-hooks.json,no_self_block.py}`, `shared/wrappers/{claude,codex}`, `tests/test_no_self_block.sh`, other sections of this file) and untracked `conductor/discovery/`, `shared/local-skills/{agent-usage,colab-gpu,daily-report}/`.
-- Toolchain: `meta/update-toolchain.sh` exited 0 with no active `agent-browser` sessions. Already current: `claude-code@latest`, `codex`, `agent-browser` 0.45.0 on node 22.23.4 and 24.22.1; `skills@latest` 1.9.1. Unrelated `majd/repo` untrusted-tap warning left alone.
-- Remote update: 251 configured skills from 46 rows in `shared/remote-skills.txt` against `~/.agents/.skill-lock.json` (272 keys), `SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update -g -y` with explicit names.
-  - First pass: 17 updated; 5 orca skills failed cloning `stablyai/orca` with `No space left on device` (3.9 GiB free). `mo clean` (non-sudo) freed ~0.1 GiB; serial retry updated all 5.
-  - Changed 22 by lock hash: `antislop`, `antislop-human`, `hyperframes`, `hyperframes-cli`, `jira-tickets`, `linear-tickets`, `orca-cli`, `orca-computer-use`, `orca-emulator`, `orca-emulator-android`, `orca-jira`, `orca-linear`, `orca-per-workspace-env`, `orca-plugin-authoring`, `orchestration`, `shadcn-ui`, `stitch::extract-static-html`, `stitch::react-components`, `stitch::react-native`, `stitch::upload-to-stitch`, `to-tickets`, `ui-ux-pro-max`. None added or removed.
-  - Failed 1: `react:components` with `No matching skills found`.
+- Date: 2026-12-01. `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`, `HOMEBREW_NO_ANALYTICS=1` set. No services, audio, browser settings, PRs, merges, deployment or paid calls.
+- Reconcile: `git fetch` showed `main` equal to `origin/main` at `16afd17`; nothing to merge. Preserved unrelated unstaged edits (`README.md`, `shared/AGENTS.md`, `shared/core_profile.md`, `shared/hooks/{agent_gates.py,codex-hooks.json,no_self_block.py}`, `shared/wrappers/{claude,codex}`, `tests/test_no_self_block.sh`, other sections of this file) and untracked `conductor/discovery/`, `shared/local-skills/{agent-usage,colab-gpu,daily-report}/`.
+- Toolchain: `meta/update-toolchain.sh` exited 0 with no active `agent-browser` sessions. Upgraded `claude-code@latest` 2.1.332 -> 2.1.333. Already current: `codex` 0.172.0, `agent-browser` 0.45.0 on node 22.23.4 and 24.22.1, `skills@latest` 1.9.1. Unrelated `majd/repo` untrusted-tap warning left alone.
+- Remote update: 251 configured skills from `shared/remote-skills.txt` (unchanged since 11-20) against `~/.agents/.skill-lock.json` (272 keys), `SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update -g -y` with explicit names.
+  - Changed 19 by lock hash: `design-mobile-apps`, `domain-modeling`, `implement`, `media-use`, `remotion-best-practices`, `remotion-captions`, `remotion-create`, `remotion-docs`, `remotion-interactivity`, `remotion-license`, `remotion-maps`, `remotion-markup`, `remotion-multimedia`, `remotion-render`, `remotion-saas`, `remotion-studio`, `remotion-upgrade`, `setup-matt-pocock-skills`, `style-sampling`. None added or removed.
+  - Failed 1: `react:components` with `No matching skills found` (same as 11-30).
+- Disk: 4.7 GiB free after update; `mo clean` (non-sudo) freed 0.44 GB; 4.1 GiB free after concurrent writes, above the 1 GiB floor.
 - Sync: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes --verbose` exited 0. 297 skills each in `~/.agents/skills` and `~/.gemini/config/skills`; Claude, Codex and Gemini prompt links resolve to `shared/AGENTS.md`.
-- Verification: serial `bash meta/check-harness.sh` exited 0 (shell suites OK, 9 parser tests pass). Disk 3.9 GiB free after run. Logs in `.build/daily-maintenance-2026-11-30-A298/`.
+- Verification: serial `bash meta/check-harness.sh` exited 0 (shell suites OK, 9 parser tests pass). Logs in `.build/daily-maintenance-2026-12-01-A298/`.
 
 # Current task: Hermes personal assistant + Mac maintenance (T3)
 
