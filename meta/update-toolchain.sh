@@ -49,7 +49,38 @@ update_brew_casks() {
 
     printf '%s\n' "$outdated"
     if [ "$DRY_RUN" = false ]; then
+        local previous=()
+        for cask in "${installed[@]}"; do
+            previous+=("$(brew list --cask --versions "$cask" | awk '{print $NF}')")
+        done
         HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --cask --greedy "${installed[@]}"
+        local i
+        for i in "${!installed[@]}"; do
+            keep_old_cask_paths "${installed[$i]}" "${previous[$i]}"
+        done
+    fi
+}
+
+keep_old_cask_paths() {
+    local caskroom
+    caskroom="$(brew --caskroom)/$1"
+    [ -d "$caskroom" ] || return 0
+
+    local current
+    current="$(brew list --cask --versions "$1" | awk '{print $NF}')"
+    [ -n "$current" ] && [ -d "$caskroom/$current" ] || return 0
+
+    local entry
+    for entry in "$caskroom"/*; do
+        [ "$(basename "$entry")" = "$current" ] && continue
+        if [ -L "$entry" ]; then
+            ln -sfn "$caskroom/$current" "$entry"
+            echo "repointed: $entry -> $current"
+        fi
+    done
+    if [ -n "$2" ] && [ "$2" != "$current" ] && [ ! -e "$caskroom/$2" ]; then
+        ln -s "$caskroom/$current" "$caskroom/$2"
+        echo "kept path: $caskroom/$2 -> $current"
     fi
 }
 
