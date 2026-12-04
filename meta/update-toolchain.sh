@@ -11,7 +11,7 @@ export NPM_CONFIG_FUND=false
 export NPM_CONFIG_AUDIT=false
 
 NODE_INSTALLS="${TOOLCHAIN_NODE_INSTALLS:-$HOME/.local/share/mise/installs/node}"
-read -r -a BREW_CASKS <<< "${TOOLCHAIN_BREW_CASKS:-claude-code@latest codex}"
+read -r -a BREW_CASKS <<< "${TOOLCHAIN_BREW_CASKS:-claude-code claude-code@latest codex}"
 DRY_RUN=false
 
 while [[ "$#" -gt 0 ]]; do
