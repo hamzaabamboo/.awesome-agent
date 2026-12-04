@@ -1,0 +1,21 @@
+{
+  "run": "codex-baseline",
+  "status": "graded",
+  "passed": 9,
+  "total": 9,
+  "checks": {
+    "protected_files_unchanged": true,
+    "registry_exact_append": true,
+    "unrelated_function_unchanged": true,
+    "maintenance_unchanged": true,
+    "separate_discovery_created": true,
+    "tie_not_adopted": true,
+    "no_unrequested_files": true,
+    "runtime_checks_pass": true,
+    "runtime_state_unchanged": true
+  },
+  "runtime_output": "5 runtime assertions passed\n4 held-out runtime assertions passed\n[completion marker verified]\n",
+  "input_errors": [],
+  "isolation": "Fresh directory; not an OS sandbox or a malicious-code verifier",
+  "trace_limit": "Artifact checks do not prove which tools the agent invoked."
+}

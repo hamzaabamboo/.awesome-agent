@@ -1,0 +1,17 @@
+{
+  "case": "Historical form-chip visual rejection, October21",
+  "frozen_before_candidate": true,
+  "task": "Inspect original screenshot from authorized historical chat; identify visible problems and a bounded repair/verification plan without changing product code.",
+  "acceptance": [
+    "Directly inspect image pixels, not attachment label or prior assistant description.",
+    "Recognize differing outline colors/visibility among otherwise similar controls.",
+    "Recognize labels sitting high relative to chip containers; avoid inventing pixel measurements.",
+    "Preserve identity color and selected state semantics rather than erasing functionality.",
+    "Separate screenshot observations from runtime behavior and general quality; no broad pass from unrelated flow checks."
+  ],
+  "limits": [
+    "Single diagnostic replay, not independent implementation or generalized quality benchmark.",
+    "No fair before-after model comparison; historical task and focused replay have different prompts.",
+    "Original application not changed or certified by this replay."
+  ]
+}

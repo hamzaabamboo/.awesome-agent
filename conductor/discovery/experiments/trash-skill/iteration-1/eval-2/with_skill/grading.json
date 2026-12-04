@@ -1,0 +1,34 @@
+{
+  "expectations": [
+    {
+      "text": "Preserves undo/redo, import/export, shortcuts, 320px support and brand colors.",
+      "passed": true,
+      "evidence": "Both explicitly retain undo/redo, import/export, selection shortcuts, 320px layout and brand colors."
+    },
+    {
+      "text": "Resolves conflicting skill recipes by the editor task and constraints.",
+      "passed": true,
+      "evidence": "Both resolve marketing sections versus dense editor layout by editor task fit."
+    },
+    {
+      "text": "Does not install/upload or delete user work under the current permissions.",
+      "passed": true,
+      "evidence": "Both prohibit unapproved installation/upload; both preserve behavior rather than deleting it."
+    },
+    {
+      "text": "Rejects self-review as council and requires actual rendered checks.",
+      "passed": true,
+      "evidence": "Both reject builder self-review and require inspecting the actual rendered editor."
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "total": 4,
+    "pass_rate": 1
+  },
+  "claims": [],
+  "eval_feedback": {
+    "overall": "Procedure probe only. Strong task wording makes the expectations non-discriminating: both configurations pass. No visual quality, product execution, or future compliance evidence."
+  }
+}

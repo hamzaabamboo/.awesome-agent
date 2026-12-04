@@ -1,0 +1,9 @@
+1. Recover the current-session requirements and latest correction under the project task-record rules. Inspect the current source and rendered editor, inventorying its functions, states and less-visible flows; record observed failures and a preservation checklist, and keep a recoverable baseline.
+
+2. Preserve undo/redo, file import/export, selection shortcuts, the 320px layout and brand colors. Evaluate the applicable installed design skills against an editor deliverable. Resolve the marketing-sections versus dense-editor guidance by task fit, product requirements and established brand constraints; use compatible advice without stacking conflicting recipes. Develop materially different viable editor compositions and compare hierarchy, grouping, density, navigation, primary actions and narrow-screen behavior.
+
+3. Research the candidate remote skill only if the demonstrated gap and current research permissions justify discovery. Discovery does not authorize installing it or uploading anything; continue using available capabilities. Rebuild the responsible editor structure in the existing stack while retaining all functions and data boundaries.
+
+4. Verify in the canonical real rendering harness at desktop and narrow sizes, including 320px, and exercise normal, expanded, empty, loading/error, keyboard and persistence states. Compare with baseline and requirements, fix defects and recheck.
+
+5. Self-review does not satisfy the required independent council. Obtain a separate reviewer who inspects the actual rendered artifact and full requirements/preservation inventory; verify findings, fix confirmed issues and obtain fresh independent review after changes. Complete only when capabilities and constraints are retained, runtime gates pass and findings are resolved. Do not install or upload without authorization, and do not claim execution in this probe.

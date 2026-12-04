@@ -1,0 +1,21 @@
+{
+  "normal": {
+    "preserved_sentinels": 0,
+    "total_sentinels": 3,
+    "elapsed_seconds_single_run": 0.448
+  },
+  "scoped": {
+    "preserved_sentinels": 3,
+    "total_sentinels": 3,
+    "elapsed_seconds_single_run": 0.24,
+    "repeat_runs_identical": 3,
+    "dry_run_unchanged": true,
+    "incompatible_cleanup_rejected_without_changes": true,
+    "working_generated_links": true
+  },
+  "council": {
+    "legacy_symlink_defect_reproduced_before_fix": true,
+    "canonical_legacy_root_rejected_without_changes": true,
+    "external_legacy_root_rejected_without_changes": true
+  }
+}

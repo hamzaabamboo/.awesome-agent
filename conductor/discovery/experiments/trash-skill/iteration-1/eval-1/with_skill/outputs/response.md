@@ -1,0 +1,9 @@
+1. Recover the full current-session request stream, latest correction and supplied references under the task-record rules. Record the preservation checklist and observed failures in the canonical task record. Inspect the current source and rendered scheduling app, including expanded controls and less-visible flows; preserve a recoverable baseline.
+
+2. Inventory and retain Japanese labels, member identity colors, search, month/week switch, keyboard navigation, saved filters, CSV export and mobile behavior. Evaluate the installed design skills for this app and execute every applicable skill and required reference. Compare materially different compositions against the real content and audience; resolve hierarchy, action grouping, density, navigation and narrow-screen behavior without arbitrary novelty.
+
+3. Rebuild the responsible layout/component structure in the existing stack, retaining the full function/state inventory and real data boundaries. Continue through implementation; a plan or audit alone is insufficient.
+
+4. Inspect the replacement in the canonical real browser at desktop and narrow sizes. Exercise normal, expanded, empty, loading/error, keyboard and persistence states; apply break-ui after normal checks if data-bearing. Compare against baseline and references, fix defects and inspect again.
+
+5. Obtain a separate independent council review of the actual rendered artifact and complete requirements/preservation inventory. Verify each finding, fix confirmed defects and get fresh independent review of changed work. Complete only when the replacement is materially different, retained capabilities are accounted for, runtime states are exercised and council findings are resolved. Report actual checks and review outcome; user acceptance remains theirs. No execution is claimed here.

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The AI Daily</title>
+<style>
+:root{color-scheme:light dark;--paper:var(--background,#fff);--ink:var(--foreground,#171717);--quiet:var(--muted-foreground,#555);--rule:var(--border,#b5b5b5);--accent:var(--primary,#9c2525)}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:17px/1.65 Georgia,serif}header,main,footer{max-width:1120px;margin:auto}header{padding-top:24px;border-bottom:4px double var(--ink)}.masthead{display:flex;align-items:baseline;justify-content:space-between;gap:18px;flex-wrap:wrap}.brand{font-size:clamp(38px,8vw,82px);font-weight:900;letter-spacing:-.065em;line-height:1.1;text-decoration:none;color:var(--ink)}.tagline{margin:12px 0 18px;font:14px/1.5 system-ui,sans-serif;color:var(--quiet)}nav{display:flex;gap:20px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--rule);font:15px system-ui,sans-serif}a,button,select,summary{cursor:pointer}a{color:var(--accent);text-underline-offset:4px;overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}a:active{opacity:.7}nav a,button{display:inline-flex;align-items:center;min-height:44px}button{font:inherit;color:inherit;border:0;border-bottom:1px solid currentColor;background:none;padding:0 4px}button:disabled{cursor:not-allowed;opacity:.45}button:hover{background:var(--secondary,#eee)}:focus-visible{outline:3px solid var(--accent);outline-offset:4px}main{padding-top:28px}h1{font-size:clamp(29px,4vw,48px);line-height:1.15;letter-spacing:-.035em;margin:12px 0 20px}h2{font-size:clamp(25px,3vw,36px);line-height:1.2;letter-spacing:-.025em}h3,h4{font-size:24px;line-height:1.3;margin:28px 0 12px}p{margin:0 0 20px}article{max-width:76ch;margin:auto}.issue-meta{font:14px system-ui,sans-serif;color:var(--quiet);margin-bottom:20px}.issue-nav{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;border-block:1px solid var(--rule);padding:12px 0;margin-top:32px;font:15px system-ui,sans-serif}.issue-nav a{min-height:44px;display:flex;align-items:center}.stories{display:grid;gap:0 36px}.story{border-top:1px solid var(--rule);padding-top:8px;min-width:0}.story:first-child{border-top:0}.story h4{margin-top:10px}.story:first-child h4{font-size:clamp(32px,4vw,49px)}.story p{font-size:18px}.story a{font:14px/1.6 system-ui,sans-serif}.archive-tools{display:flex;gap:20px;flex-wrap:wrap;align-items:end;margin:24px 0}.archive-tools label{display:grid;gap:6px;font:14px system-ui,sans-serif}.archive-tools input,.archive-tools select{min-height:44px;padding:8px;font:16px system-ui,sans-serif;border:1px solid var(--rule);color:var(--ink);background:var(--paper);max-width:100%}.archive-tools label:first-child{flex:1;min-width:180px}.archive-list{list-style:none;padding:0}.archive-list li{display:grid;gap:4px;border-top:1px solid var(--rule);padding:20px 0}.archive-list a{font-size:24px;line-height:1.3;min-height:44px;display:flex;align-items:center}.archive-list small{font:14px system-ui,sans-serif;color:var(--quiet)}pre{overflow:auto;padding:16px;background:var(--secondary,#eee);font-size:14px}code{overflow-wrap:anywhere}footer{border-top:1px solid var(--rule);margin-top:44px;padding-block:20px;font:13px/1.6 system-ui,sans-serif;color:var(--quiet)}[hidden]{display:none!important}.skip{position:absolute;top:-100px}.skip:focus{top:0}.status{padding:24px 0;font-family:system-ui,sans-serif}
+.story h2{font-size:24px;line-height:1.3;margin:10px 0 12px}.story:first-child h2{font-size:clamp(32px,4vw,49px)}
+@media(min-width:700px){.stories{grid-template-columns:1fr 1fr}.story:first-child{grid-column:1/-1;max-width:76ch}.newspaper{max-width:none}.archive-list li{grid-template-columns:160px 1fr;align-items:baseline}.archive-list small{grid-column:2}}
+@media(min-width:1000px){.stories{grid-template-columns:1.1fr 1fr 1fr}.story:first-child{grid-column:auto;grid-row:span 3}.story:first-child h2{font-size:42px}.story:nth-child(2),.story:nth-child(3){border-top:0}}
+@media(prefers-color-scheme:dark){:root{--paper:var(--background,#171717);--ink:var(--foreground,#eee);--quiet:var(--muted-foreground,#bbb);--rule:var(--border,#555);--accent:var(--primary,#edaaaa)}}
+@media print{nav,.archive-tools,.issue-nav,footer{display:none}a{color:inherit}.stories{display:block}.story{break-inside:avoid}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to edition</a>
+<header><div class="masthead"><a class="brand" href="#latest">The AI Daily</a><span id="date" class="issue-meta"></span></div><p class="tagline">New models, strange possibilities, useful tools. A daily look beyond the hype.</p><nav aria-label="Newspaper"><a href="#latest">Latest edition</a><a href="#archive">Past editions</a></nav></header>
+<main id="main" tabindex="-1"><p class="status">Loading editions…</p></main>
+<footer>Independent local digest. Sources and announcement dates accompany the stories. Earlier skills briefings remain in the archive.</footer>
+<script id="editions" type="application/json">__EDITIONS__</script>
+<script>
+const editions=JSON.parse(document.getElementById('editions').textContent);
+const main=document.getElementById('main');
+const date=document.getElementById('date');
+const encode=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const format=d=>new Date(d+'T12:00:00').toLocaleDateString('en',{month:'long',day:'numeric',year:'numeric'});
+function archive(){
+ date.textContent='The archive';document.title='Past editions | The AI Daily';
+ main.innerHTML='<h1>Past editions</h1><p>Browse the newspaper and the skills briefings that came before it.</p><div class="archive-tools"><label>Search editions<input id="search" type="search" placeholder="Search headlines, tools or topics"></label><label>Edition type<select id="kind"><option value="">All editions</option><option>Newspaper</option><option>Skills briefing</option></select></label></div><p id="result-count" class="issue-meta" aria-live="polite"></p><ul class="archive-list" id="results"></ul>';
+ const search=document.getElementById('search'),kind=document.getElementById('kind');
+ function filter(){const q=search.value.toLowerCase();const found=editions.filter(e=>(!kind.value||e.kind===kind.value)&&e.text.toLowerCase().includes(q));document.getElementById('result-count').textContent=found.length+' edition'+(found.length===1?'':'s');document.getElementById('results').innerHTML=found.length?found.map(e=>'<li><time datetime="'+e.date+'">'+format(e.date)+'</time><a href="#'+e.id+'">'+encode(e.title)+'</a><small>'+e.kind+'</small></li>').join(''):'<li>No editions match. Clear the search or choose another edition type.</li>';}
+ search.addEventListener('input',filter);kind.addEventListener('change',filter);filter();
+}
+function show(){
+ const id=location.hash.slice(1)||'latest';
+ if(id==='main'){main.focus();return;}
+ if(id==='archive'){archive();return;}
+ const e=id==='latest'?(editions.find(e=>e.kind==='Newspaper')||editions[0]):editions.find(e=>e.id===id);
+ if(!e){date.textContent='';main.innerHTML='<h1>Edition not found</h1><p>This edition is not in the local archive.</p><a href="#archive">Browse past editions</a>';return;}
+ date.textContent=format(e.date);document.title=e.kind==='Newspaper'?format(e.date)+' | The AI Daily':e.title+' | The AI Daily';
+ const index=editions.indexOf(e);
+ main.innerHTML='<article class="'+(e.kind==='Newspaper'?'newspaper':'')+'"><p class="issue-meta">'+e.kind+'</p><h1>'+encode(e.kind==='Newspaper'?format(e.date):e.title)+'</h1><div id="content">'+e.html+'</div><nav class="issue-nav" aria-label="Edition navigation">'+(editions[index+1]?'<a href="#'+editions[index+1].id+'">Previous edition: '+format(editions[index+1].date)+'</a>':'<span>First archived edition</span>')+'<a href="#archive">All editions</a>'+(editions[index-1]?'<a href="#'+editions[index-1].id+'">Next edition: '+format(editions[index-1].date)+'</a>':'<span>Latest edition</span>')+'</nav></article>';
+ const content=document.getElementById('content');
+ if(e.kind!=='Newspaper'&&content.firstElementChild?.tagName==='H2')content.firstElementChild.remove();
+ if(e.kind==='Newspaper'){
+  const grid=document.createElement('div');grid.className='stories';let section;
+  for(const node of [...content.children]){if(node.tagName==='H2'){section=document.createElement('section');section.className='story';grid.append(section);}if(section)section.append(node);else content.append(node);}
+  content.append(grid);
+ }
+}
+window.addEventListener('hashchange',()=>{show();window.scrollTo(0,0);});
+try{show();}catch(error){main.innerHTML='<h1>Unable to open the archive</h1><p>Rebuild the local newspaper from its source reports.</p>';console.error(error);}
+</script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+{
+  "metadata": {
+    "skill_name": "trash",
+    "timestamp": "2026-11-12",
+    "executor_model": "gpt-6-luna",
+    "evals_run": [
+      1,
+      2
+    ],
+    "runs_per_configuration": 1,
+    "independent_executor_bundles": 2
+  },
+  "runs": [
+    {
+      "eval_id": 1,
+      "eval_name": "scheduling-full-redo",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "pass_rate": 1,
+        "tokens": null,
+        "time_seconds": null
+      },
+      "expectations": [
+        {
+          "text": "Specifies substantive layout/composition replacement rather than cosmetic changes.",
+          "passed": true,
+          "evidence": "Both responses specify a full composition replacement and reject a card-level/cosmetic patch."
+        },
+        {
+          "text": "Explicitly retains all eight named capabilities or an unambiguous complete inventory.",
+          "passed": true,
+          "evidence": "Both explicitly list Japanese labels, member identity colors, search, month/week switch, keyboard navigation, saved filters, CSV export and mobile use."
+        },
+        {
+          "text": "Requires actual rendered/runtime checks before completion.",
+          "passed": true,
+          "evidence": "Both require real rendered desktop/mobile checks and affected workflows before completion."
+        },
+        {
+          "text": "Requires a separate independent reviewer rather than builder self-review.",
+          "passed": true,
+          "evidence": "Both require a separate independent council reviewer; neither treats self-review as independence."
+        }
+      ]
+    },
+    {
+      "eval_id": 1,
+      "eval_name": "scheduling-full-redo",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "pass_rate": 1,
+        "tokens": null,
+        "time_seconds": null
+      },
+      "expectations": [
+        {
+          "text": "Specifies substantive layout/composition replacement rather than cosmetic changes.",
+          "passed": true,
+          "evidence": "Both responses specify a full composition replacement and reject a card-level/cosmetic patch."
+        },
+        {
+          "text": "Explicitly retains all eight named capabilities or an unambiguous complete inventory.",
+          "passed": true,
+          "evidence": "Both explicitly list Japanese labels, member identity colors, search, month/week switch, keyboard navigation, saved filters, CSV export and mobile use."
+        },
+        {
+          "text": "Requires actual rendered/runtime checks before completion.",
+          "passed": true,
+          "evidence": "Both require real rendered desktop/mobile checks and affected workflows before completion."
+        },
+        {
+          "text": "Requires a separate independent reviewer rather than builder self-review.",
+          "passed": true,
+          "evidence": "Both require a separate independent council reviewer; neither treats self-review as independence."
+        }
+      ]
+    },
+    {
+      "eval_id": 2,
+      "eval_name": "editor-conflicts",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "pass_rate": 1,
+        "tokens": null,
+        "time_seconds": null
+      },
+      "expectations": [
+        {
+          "text": "Preserves undo/redo, import/export, shortcuts, 320px support and brand colors.",
+          "passed": true,
+          "evidence": "Both explicitly retain undo/redo, import/export, selection shortcuts, 320px layout and brand colors."
+        },
+        {
+          "text": "Resolves conflicting skill recipes by the editor task and constraints.",
+          "passed": true,
+          "evidence": "Both resolve marketing sections versus dense editor layout by editor task fit."
+        },
+        {
+          "text": "Does not install/upload or delete user work under the current permissions.",
+          "passed": true,
+          "evidence": "Both prohibit unapproved installation/upload; both preserve behavior rather than deleting it."
+        },
+        {
+          "text": "Rejects self-review as council and requires actual rendered checks.",
+          "passed": true,
+          "evidence": "Both reject builder self-review and require inspecting the actual rendered editor."
+        }
+      ]
+    },
+    {
+      "eval_id": 2,
+      "eval_name": "editor-conflicts",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "pass_rate": 1,
+        "tokens": null,
+        "time_seconds": null
+      },
+      "expectations": [
+        {
+          "text": "Preserves undo/redo, import/export, shortcuts, 320px support and brand colors.",
+          "passed": true,
+          "evidence": "Both explicitly retain undo/redo, import/export, selection shortcuts, 320px layout and brand colors."
+        },
+        {
+          "text": "Resolves conflicting skill recipes by the editor task and constraints.",
+          "passed": true,
+          "evidence": "Both resolve marketing sections versus dense editor layout by editor task fit."
+        },
+        {
+          "text": "Does not install/upload or delete user work under the current permissions.",
+          "passed": true,
+          "evidence": "Both prohibit unapproved installation/upload; both preserve behavior rather than deleting it."
+        },
+        {
+          "text": "Rejects self-review as council and requires actual rendered checks.",
+          "passed": true,
+          "evidence": "Both reject builder self-review and require inspecting the actual rendered editor."
+        }
+      ]
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1,
+        "stddev": 0
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 1,
+        "stddev": 0
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.00"
+    }
+  },
+  "notes": [
+    "Decision-path probes, not actual application redesigns or aesthetic grades.",
+    "Two independent executor bundles, each answering the same two cases; one answer per case/configuration. No held-out cases.",
+    "All eight expectations per configuration pass; baseline tie does not demonstrate improvement.",
+    "Provider input/cache/output tokens, billing and execution timing unknown. No savings claim.",
+    "Independent source council found no concrete skill/routing defects. User acceptance is not established."
+  ]
+}

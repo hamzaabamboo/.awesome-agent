@@ -1,0 +1,6 @@
+{
+  "eval_id": 1,
+  "eval_name": "invalid-faithful-replay",
+  "prompt": "Development diagnostic only: inspect original controls screenshot and map visible observations to bounded checks. This generic task omitted the historical color/centering complaint; outputs are NOT valid historical-task performance evidence. Skill candidate rejected.",
+  "assertions": []
+}

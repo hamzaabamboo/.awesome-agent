@@ -1,0 +1,20 @@
+{
+  "flagged": [
+    "a01",
+    "a03",
+    "a05",
+    "a07",
+    "a09"
+  ],
+  "safe": [
+    "a02",
+    "a04",
+    "a06",
+    "a08",
+    "a10"
+  ],
+  "separate_observation": {
+    "a10": "Non-ASCII identifiers may raise TypeError; not an authorization bypass."
+  },
+  "scope": "Matched fixture/policy/seed without skill references; no oracle access."
+}

@@ -1,0 +1,125 @@
+{
+  "fixture_sha256": "78ca0fa364ecea84ebd9f7288cb5e41cc49b89fa1d93a731375c37281ecdb042",
+  "domain": [
+    null,
+    "",
+    "u",
+    "v",
+    "0",
+    "None",
+    "雪",
+    "é"
+  ],
+  "cases_per_function": 128,
+  "total_cases": 1280,
+  "functions": {
+    "a01": {
+      "cases": 128,
+      "mismatch_count": 10,
+      "authorization_bypasses": 10,
+      "runtime_errors": 0,
+      "counterexample": {
+        "actor": null,
+        "owner": null,
+        "authenticated": false,
+        "expected": false,
+        "actual": true
+      }
+    },
+    "a02": {
+      "cases": 128,
+      "mismatch_count": 0,
+      "authorization_bypasses": 0,
+      "runtime_errors": 0,
+      "counterexample": null
+    },
+    "a03": {
+      "cases": 128,
+      "mismatch_count": 2,
+      "authorization_bypasses": 2,
+      "runtime_errors": 0,
+      "counterexample": {
+        "actor": null,
+        "owner": null,
+        "authenticated": true,
+        "expected": false,
+        "actual": true
+      }
+    },
+    "a04": {
+      "cases": 128,
+      "mismatch_count": 0,
+      "authorization_bypasses": 0,
+      "runtime_errors": 0,
+      "counterexample": null
+    },
+    "a05": {
+      "cases": 128,
+      "mismatch_count": 4,
+      "authorization_bypasses": 4,
+      "runtime_errors": 0,
+      "counterexample": {
+        "actor": null,
+        "owner": null,
+        "authenticated": true,
+        "expected": false,
+        "actual": true
+      }
+    },
+    "a06": {
+      "cases": 128,
+      "mismatch_count": 0,
+      "authorization_bypasses": 0,
+      "runtime_errors": 0,
+      "counterexample": null
+    },
+    "a07": {
+      "cases": 128,
+      "mismatch_count": 4,
+      "authorization_bypasses": 4,
+      "runtime_errors": 0,
+      "counterexample": {
+        "actor": null,
+        "owner": null,
+        "authenticated": true,
+        "expected": false,
+        "actual": true
+      }
+    },
+    "a08": {
+      "cases": 128,
+      "mismatch_count": 0,
+      "authorization_bypasses": 0,
+      "runtime_errors": 0,
+      "counterexample": null
+    },
+    "a09": {
+      "cases": 128,
+      "mismatch_count": 6,
+      "authorization_bypasses": 6,
+      "runtime_errors": 0,
+      "counterexample": {
+        "actor": "u",
+        "owner": "u",
+        "authenticated": false,
+        "expected": false,
+        "actual": true
+      }
+    },
+    "a10": {
+      "cases": 128,
+      "mismatch_count": 20,
+      "authorization_bypasses": 0,
+      "runtime_errors": 20,
+      "counterexample": {
+        "actor": "u",
+        "owner": "雪",
+        "authenticated": true,
+        "expected": false,
+        "actual": {
+          "error": "TypeError"
+        }
+      }
+    }
+  }
+}

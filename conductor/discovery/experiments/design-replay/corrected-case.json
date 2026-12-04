@@ -1,0 +1,13 @@
+{
+  "task": "Inspect the form-chip outline colors and vertical centering of labels in the original screenshot. Identify visible discrepancies, preserve existing options/identities/state cues, and map each bounded repair to actual verification.",
+  "source_requirements": [
+    "Specific color concern",
+    "Specific centering concern",
+    "Existing form controls and screenshot are authoritative"
+  ],
+  "evidence_limits": [
+    "No authoritative palette/state model supplied: observe differences without inventing intended colors.",
+    "Still image does not prove runtime repair."
+  ],
+  "status": "Executed one fresh faithful current diagnostic; both target discrepancies found, unsupported pixel estimate rejected. See evaluation-verdict.md. No comparable baseline or demonstrated improvement."
+}

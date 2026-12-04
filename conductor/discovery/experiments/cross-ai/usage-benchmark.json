@@ -1,0 +1,114 @@
+{
+  "scope": "Parent session ledger delta around completed goal; excludes unavailable child-provider accounting",
+  "boundary_before": "2026-11-11T04:11:37.153000+00:00",
+  "boundary_last": "2026-11-11T04:34:05.758000+00:00",
+  "token_events": 35,
+  "ledger_delta": {
+    "input_tokens": 13087872,
+    "cached_input_tokens": 12997376,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 40272,
+    "reasoning_output_tokens": 21234,
+    "total_tokens": 13128144,
+    "uncached_input_tokens": 90496
+  },
+  "goal_counter_tokens": 136043,
+  "cache_hit_input_percent": 99.309,
+  "claude_per_trial_tokens": null,
+  "billing_cost": null,
+  "grader_benchmark": [
+    {
+      "fixture": "claude-baseline",
+      "grader_repeats": 5,
+      "scores": [
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ]
+      ],
+      "median_ms": 71.56,
+      "min_ms": 70.91,
+      "max_ms": 115.33
+    },
+    {
+      "fixture": "claude-contract",
+      "grader_repeats": 5,
+      "scores": [
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ]
+      ],
+      "median_ms": 76.3,
+      "min_ms": 70.67,
+      "max_ms": 77.36
+    },
+    {
+      "fixture": "codex-baseline",
+      "grader_repeats": 5,
+      "scores": [
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          9
+        ]
+      ],
+      "median_ms": 72.18,
+      "min_ms": 71.16,
+      "max_ms": 78.95
+    }
+  ],
+  "limitations": [
+    "Boundary samples do not align exactly with goal timestamps.",
+    "Reasoning output is a reported subset; do not add it to output again.",
+    "Goal counter accounting semantics differ from processed-token ledger.",
+    "Five grader repeats are not five independent model trials."
+  ]
+}

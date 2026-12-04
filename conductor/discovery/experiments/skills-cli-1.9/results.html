@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Skills CLI fixture outcomes</title>
+<style>body{font-family:var(--font-sans);color:var(--foreground);margin:0}figure{margin:0}h2{font-size:18px;margin:0 0 16px}.row{display:grid;grid-template-columns:65px 1fr 45px;gap:12px;align-items:center;margin:16px 0}.track{height:28px;background:var(--secondary);border-radius:4px}.bar{height:100%;background:var(--chart-1);border-radius:4px}.note{font-size:13px;color:var(--muted-foreground);line-height:1.5}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:20px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border)}</style>
+<figure aria-label="Frozen fixture acceptance: CLI1.8.1 zero of six, CLI1.9.0 five of six"><h2>Frozen fixture acceptance</h2>
+<div class="row"><span>1.8.1</span><div class="track"><div class="bar" style="width:0%"></div></div><strong>0/6</strong></div>
+<div class="row"><span>1.9.0</span><div class="track"><div class="bar" style="width:83.333%"></div></div><strong>5/6</strong></div>
+<p class="note">Cases target release capabilities. One rename, one symlink, one provenance case and three independent contention attempts per version. No general quality or statistical reliability claim.</p>
+<table><thead><tr><th>Case</th><th>1.8.1</th><th>1.9.0</th></tr></thead><tbody><tr><td>Rename coexistence</td><td>Fail</td><td>Pass</td></tr><tr><td>Symlink resolution</td><td>Fail</td><td>Pass</td></tr><tr><td>Pinned file-URL restore</td><td>Fail</td><td>Fail</td></tr><tr><td>Concurrent lock preservation</td><td>0/3</td><td>3/3</td></tr></tbody></table>
+<figcaption class="note">Candidate records and advances Git commits, but file-URL pinned restore fails. Live installation unchanged.</figcaption></figure></html>

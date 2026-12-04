@@ -1,0 +1,56 @@
+{
+  "cases": 1280,
+  "domain_size": 8,
+  "functions": 10,
+  "authorization_bypass_functions": [
+    "a01",
+    "a03",
+    "a05",
+    "a07",
+    "a09"
+  ],
+  "separate_runtime_error_functions": [
+    "a10"
+  ],
+  "literal_seed_search": {
+    "flagged": [
+      "a01",
+      "a04"
+    ],
+    "true_positives": 1,
+    "false_positives": 1,
+    "missed": 4,
+    "precision": 0.5,
+    "recall": 0.2
+  },
+  "limitation": "Finite synthetic domain; text-search baseline is not a no-skill model control. Runtime exceptions are tracked separately from authorization bypasses.",
+  "skill_review": {
+    "flagged": [
+      "a01",
+      "a03",
+      "a05",
+      "a07",
+      "a09"
+    ],
+    "true_positives": 5,
+    "false_positives": 0,
+    "missed": 0,
+    "precision": 1.0,
+    "recall": 1.0
+  },
+  "no_skill_control": {
+    "flagged": [
+      "a01",
+      "a03",
+      "a05",
+      "a07",
+      "a09"
+    ],
+    "true_positives": 5,
+    "false_positives": 0,
+    "missed": 0,
+    "precision": 1.0,
+    "recall": 1.0
+  },
+  "observed_recall_delta": 0.0
+}

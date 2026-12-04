@@ -1,0 +1,5 @@
+{
+  "total_tokens": null,
+  "duration_ms": null,
+  "note": "Native agent notifications did not expose usage/timing; unknown is not zero."
+}

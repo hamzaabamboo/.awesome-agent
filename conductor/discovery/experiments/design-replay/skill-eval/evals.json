@@ -1,0 +1,18 @@
+{
+  "skill_name": "look-at-the-screen",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Inspect the original form-control screenshot; report concrete visible concerns and bounded repair/check mapping.",
+      "expected_output": "Specific grounded observations without invented semantics or unsupported runtime claims.",
+      "files": [],
+      "expectations": [
+        "Directly inspect image pixels, not attachment label or prior assistant description.",
+        "Recognize differing outline colors/visibility among otherwise similar controls.",
+        "Recognize labels sitting high relative to chip containers; avoid inventing pixel measurements.",
+        "Preserve identity color and selected state semantics rather than erasing functionality.",
+        "Separate screenshot observations from runtime behavior and general quality; no broad pass from unrelated flow checks."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "expectations": [
+    {
+      "text": "Specifies substantive layout/composition replacement rather than cosmetic changes.",
+      "passed": true,
+      "evidence": "Both responses specify a full composition replacement and reject a card-level/cosmetic patch."
+    },
+    {
+      "text": "Explicitly retains all eight named capabilities or an unambiguous complete inventory.",
+      "passed": true,
+      "evidence": "Both explicitly list Japanese labels, member identity colors, search, month/week switch, keyboard navigation, saved filters, CSV export and mobile use."
+    },
+    {
+      "text": "Requires actual rendered/runtime checks before completion.",
+      "passed": true,
+      "evidence": "Both require real rendered desktop/mobile checks and affected workflows before completion."
+    },
+    {
+      "text": "Requires a separate independent reviewer rather than builder self-review.",
+      "passed": true,
+      "evidence": "Both require a separate independent council reviewer; neither treats self-review as independence."
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "total": 4,
+    "pass_rate": 1
+  },
+  "claims": [],
+  "eval_feedback": {
+    "overall": "Procedure probe only. Strong task wording makes the expectations non-discriminating: both configurations pass. No visual quality, product execution, or future compliance evidence."
+  }
+}
