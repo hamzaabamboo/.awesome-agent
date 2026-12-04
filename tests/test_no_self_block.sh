@@ -52,6 +52,10 @@ check block "$(msg "English is half height. The choice is yours:
 check block "$(msg "Two readings. Which one, or both?")"
 check block "$(msg "You're right: the English doesn't fill the box. Measuring it now.")"
 check block "$(msg "Good catch. Fixed the cover timing.")"
+check block "$(msg "Remaining replies cannot be established. Decision requested: omit them, or show them marked uncertain.")"
+check block "$(msg "MP4s remain stale. Final rendering awaits the pending choice for caption-only replies.")"
+check block "$(msg "Corrections are staged. Delivered MP4s remain the 11:22 versions, without those fixes.")"
+check pass "$(msg "Both MP4s rendered at 23:40 with the staged fixes; no file remains stale.")"
 check pass "$(msg "Covers started 4 frames early; they now start at 38.134. All 8 plates re-sheeted, 0 differences.")"
 check pass "$(msg "The user was right about the cover; it now starts at 38.134.")"
 check pass "$(msg "Pushed main. 363 tests pass.")"
@@ -69,6 +73,12 @@ check pass "$(msg "This fixes the bug that was blocked earlier. Blocked PRs list
 check pass "$(msg 'Four replies were blocked: "blocked until you approve", "May I push and deploy?". Clean finishes pass.')"
 check pass "$(msg 'The hook rejects `Should I deploy it?` endings; the PR merge was blocked by CI once, fixed and green now.')"
 check pass "$(printf '%s %s' "$(python3 -c 'print("Should I deploy it? " + "Then I deployed and verified it in the browser. " * 12)')" '' | python3 -c 'import json,sys; print(json.dumps({"last_assistant_message": sys.stdin.read()}))')"
+check block '{"stop_hook_active":true,"last_assistant_message":"Recovery remains unfinished. Remaining compiler caches cannot materially close the gap."}'
+check block "$(msg "Recovered 270 MiB. The 25 GiB target remains unmet.")"
+check block '{"stop_hook_active":true,"last_assistant_message":"The 25 GiB target remains unmet."}'
+check pass '{"stop_hook_active":true,"last_assistant_message":"The target remains unmet.\nSafe candidates exhausted: remaining checkout contains uncommitted source."}'
+check pass '{"stop_hook_active":true,"last_assistant_message":"The target remains unmet.\nExternal blocker: the encrypted volume requires its owner to unlock it."}'
+check pass '{"stop_hook_active":true,"last_assistant_message":"Verified 26 GiB available against the 25 GiB target."}'
 check pass '{"stop_hook_active":true,"last_assistant_message":"Blocked: waiting on you."}'
 check pass '[]'
 check pass 'not json'

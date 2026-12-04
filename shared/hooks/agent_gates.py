@@ -2,7 +2,8 @@
 """Shared hook gates for Claude Code, Codex (`prompt|pretool|posttool|stop`) and Antigravity (`agy`).
 
 prompt    inject every installed skill the user names ($name or /name) and record it for the stop gate
-pretool   remind once per mid-turn message (Claude queued_command) to reply first; load skills it names
+pretool   refuse delegate_task/Agent calls that miss the agent-usage side-thread route; remind once per
+          mid-turn message (Claude queued_command) to reply first; load skills it names
 posttool  tell the agent to split a code file an edit grew past MAX_LINES
 stop      refuse to end a turn whose final message does not report each named skill
 agy       Antigravity hooks.json adapter: PreInvocation injects skills and split notices, PostToolUse tracks
@@ -11,7 +12,9 @@ agy       Antigravity hooks.json adapter: PreInvocation injects skills and split
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 HOME = Path.home()
@@ -28,6 +31,11 @@ SKIP_PARTS = {"node_modules", "dist", "build", "vendor", ".venv", "venv", "__pyc
 SKILL_TOKEN = re.compile(r"(?:^|[\s(\[{\"'])[$/]([a-z][a-z0-9:_-]{1,63})(?=$|[\s)\]}\"'`.,;:!?])", re.MULTILINE)
 EXPANDED = re.compile(r"<command-name>/([a-z0-9:_-]+)</command-name>")
 NOT_USER = re.compile(r"\s*(?:Delegated task \S+ \(|<task-notification)")
+USAGE_STATE = HOME / ".config/agent-usage/state.json"
+USAGE_SCRIPT = HOME / ".agents/skills/agent-usage/scripts/agent_usage.py"
+USAGE_MAX_AGE = 3600
+DEFAULT_SIDE = ("claude-sonnet-5-5", "medium")
+SIDE_ROUTE = re.compile(r"side (\S+) (\S+)")
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add|Update) File: (.+)$", re.MULTILINE)
 
 
@@ -124,10 +132,10 @@ def has_text(record):
     )
 
 
-def newest_steer(path):
+def unanswered_steers(path):
     for record in tail_records(path, (b"queued_command", b'"assistant"')):
         if record.get("type") == "assistant" and not record.get("isSidechain") and has_text(record):
-            return None, None
+            break
         attachment = record.get("attachment")
         if (
             record.get("type") == "attachment"
@@ -140,25 +148,73 @@ def newest_steer(path):
             text = prompt if isinstance(prompt, str) else json.dumps(prompt)
             if NOT_USER.match(text):
                 continue
-            return record.get("uuid") or attachment.get("source_uuid") or text, text
-    return None, None
+            yield record.get("uuid") or attachment.get("source_uuid") or text, text
+
+
+def side_route():
+    try:
+        if not USAGE_STATE.exists() or time.time() - USAGE_STATE.stat().st_mtime > USAGE_MAX_AGE:
+            subprocess.run([sys.executable, str(USAGE_SCRIPT), "--no-colab"], capture_output=True, timeout=8)
+        match = SIDE_ROUTE.search(json.loads(USAGE_STATE.read_text())["routing"])
+        return (match.group(1), match.group(2)) if match else DEFAULT_SIDE
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return DEFAULT_SIDE
+
+
+def option_values(options):
+    if isinstance(options, dict):
+        return {str(key): value for key, value in options.items()}
+    if isinstance(options, list):
+        return {item.get("id"): item.get("value") for item in options if isinstance(item, dict)}
+    return {}
+
+
+def route_violation(tool, tool_input):
+    model, effort = side_route()
+    provider = "codex" if model.startswith("gpt-") else "claudeAgent" if model.startswith("claude-") else "antigravity"
+    effort_key = "reasoningEffort" if provider == "codex" else "effort"
+    target = {"providerInstanceId": provider, "model": model, "options": [{"id": effort_key, "value": effort}]}
+    fix = f"Retry with target {json.dumps(target)}."
+    if tool.endswith("delegate_task"):
+        given = tool_input.get("target") or {}
+        values = option_values(given.get("options"))
+        given_effort = values.get("reasoningEffort", values.get("effort"))
+        if given.get("model") == model and given_effort == effort:
+            return None
+        return (f"Side-thread route is {model} effort {effort} (agent-usage); this delegate_task asks for "
+                f"{given.get('model') or 'the inherited model'} effort {given_effort or 'inherited'}. {fix}")
+    if tool == "Agent":
+        if provider == "claudeAgent" and tool_input.get("model") == model.split("-")[1] and tool_input.get("subagent_type") != "fork":
+            return None
+        return (f"Side-thread route is {model} effort {effort} (agent-usage); a native Agent subagent cannot run "
+                f"it at that effort. Use mcp__t3-code__delegate_task (mode 'wait' if you need the result now). {fix}")
+    return None
 
 
 def on_pretool(payload, state):
+    tool = str(payload.get("tool_name") or "")
+    tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+    violation = route_violation(tool, tool_input) if tool == "Agent" or tool.endswith("delegate_task") else None
+    if violation:
+        emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": violation}})
+        return
     path = payload.get("transcript_path")
     if not isinstance(path, str) or not os.path.isfile(path):
         return
-    key, text = newest_steer(path)
-    if not key or key in state.get("reminded", []):
+    reminded = state.get("reminded", [])
+    steers = list(unanswered_steers(path))
+    pending = [(key, text) for key, text in steers if key not in reminded]
+    if not pending:
         return
-    state["reminded"] = (state.get("reminded", []) + [key])[-200:]
+    state["reminded"] = [key for key, _ in steers]
     reason = (
-        "The user sent a message mid-turn. Answer it now in visible reply text before any tool call: start with "
-        "'YES CHEF', then what it changes and what you do next, about exactly the item named. Thinking is "
-        "invisible to the user; an answer written only in thinking is no answer. If it adds or corrects a "
-        "requirement, record it in the task's canonical record. Then retry; this reminder fires once per message."
+        "The user sent a message mid-turn. Answer it now in visible reply text, in order, before any tool "
+        "call: start with 'YES CHEF', then what it changes and what you do next. Thinking is invisible to the "
+        "user; an answer written only in thinking is no answer. Record any corrected requirement. Then retry "
+        "the tool; this reminder fires once per message."
     )
-    names = named_skills(text)
+    pending.reverse()
+    names = list(dict.fromkeys(name for _, text in pending for name in named_skills(text)))
     if names:
         state["turn_skills"] = list(dict.fromkeys(state.get("turn_skills", []) + names))
         reason += "\n\n" + skill_context(names)
@@ -232,6 +288,16 @@ def last_assistant_text(path):
     return None
 
 
+def missing_reports(names, message):
+    missing = []
+    for name in names:
+        token = rf"(?<![\w:-]){re.escape(name)}(?![\w-]|:[\w-])"
+        reports = [line for line in (message or "").splitlines() if re.search(token, line)]
+        if not reports or all(re.search(r"\b(skipped|omitted)\b", line, re.I) for line in reports):
+            missing.append(name)
+    return missing
+
+
 def on_stop(payload, state):
     if payload.get("stop_hook_active"):
         return
@@ -241,7 +307,7 @@ def on_stop(payload, state):
         message = last_assistant_text(payload.get("transcript_path"))
     if not names or not isinstance(message, str):
         return
-    missing = [name for name in names if name not in message]
+    missing = missing_reports(names, message)
     if missing:
         emit({"decision": "block", "reason": unreported_message(missing)})
     else:
@@ -288,7 +354,7 @@ def on_agy(payload, state):
     elif event == "Stop":
         names = state.get("turn_skills") or []
         message = agy_final_text(payload.get("transcriptPath"))
-        missing = [name for name in names if not message or name not in message]
+        missing = missing_reports(names, message)
         if missing and not payload.get("continuationActive"):
             emit({"decision": "continue", "reason": unreported_message(missing)})
         else:

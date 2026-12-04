@@ -82,7 +82,7 @@ An optional `--contract` on prepare creates an experimental task contract. It is
 
 ### Agent wrappers
 
-Wrappers in `shared/wrappers/` are linked into `~/.local/bin` by sync. The `claude` wrapper runs Claude Code with `ANTHROPIC_BASE_URL=http://127.0.0.1:47821` and kickstarts the `com.awesome-agent.pxpipe` LaunchAgent when needed. Set `PXPIPE_DISABLE=1` to bypass it.
+Wrappers in `shared/wrappers/` are linked into `~/.local/bin` by sync. The `claude` wrapper runs Claude Code with `ANTHROPIC_BASE_URL=http://127.0.0.1:47821` when the proxy is reachable. When it is unavailable, the wrappers execute the original CLI directly with its existing configuration. Set `PXPIPE_DISABLE=1` to bypass it.
 
 ## Behavior
 

@@ -41,6 +41,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "delegate_task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /Users/vittayapalotai.tanyawat/.awesome-agent/shared/hooks/agent_gates.py pretool",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

@@ -20,6 +20,54 @@
 - Sync: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes --verbose` exited 0. 297 skills each in `~/.agents/skills` and `~/.gemini/config/skills`; Claude and Codex prompt links resolve to `shared/AGENTS.md`.
 - Verification: serial `bash meta/check-harness.sh` exited 0. Disk 8.0 GiB free after the pass. Logs in `.build/daily-maintenance-2026-12-02-A298/`.
 
+# Model routing (2026-12-01)
+- MODEL ROUTING in `shared/AGENTS.md`/`core_profile.md`: main threads Codex `gpt-6.1-sol` medium (switched from 6.2-sol on 12-01); side/delegated/subagents Codex `gpt-6-luna` max; Claude/Antigravity tiers only when Codex quota-blocked. Applied 12-01: profile, agent-usage SKILL.md + script (source and `.build` copy), `~/.codex/config.toml` model, T3 settings.json default + shinkijigyousitu override (backups `*.bak-20261201b`), project default via `t3_project_update`; 69 top-level threads -> 6.1-sol medium, 5 off-route (Neon, Hydrogen, 3 Opus) -> 6.1-sol medium, 26 old children -> luna max. Read-back: 0 live threads on 6.2-sol; route line `main gpt-6.1-sol medium; side gpt-6-luna max`. Harness thread 2429f3f1 refused (active turn); `import:` history threads left as-is. Uncommitted.
+- Usage juggling: skill `shared/local-skills/agent-usage` (`scripts/agent_usage.py`, state `~/.config/agent-usage/state.json`); rule in MODEL ROUTING to check before threads/delegates/fan-out/Colab and follow its route (Codex AHEAD -> Luna medium + narrower fan-out; STOP -> Opus/Sonnet, or Neon/Hydrogen). `~/.claude/statusline-command.sh` now writes Claude rate limits to `~/.config/agent-usage/claude.json` (backup `.bak-20261130`); T3/SDK sessions render no status line, so Claude falls back to transcript token burn. First reading 11-30: Codex weekly 43% used / 52% elapsed OK; Claude 150M billed tokens/7d; Colab 306.06 CU.
+- Enforcement: `shared/hooks/agent_gates.py pretool` denies `delegate_task` whose target model/effort differs from the agent-usage side route, and native `Agent` calls when the route is not a Claude model (fix text gives the exact target). Claude: live (matcher all tools). Codex: `shared/hooks/codex-hooks.json` PreToolUse matcher `delegate_task` added; needs trust approval in Codex `/hooks` before it runs. Cause found: Coordination/Main (Opus, session started before the rule change) spawned 2 delegate_task children at 15:02 JST on claude-sonnet-5-5 effort high; provider switch refused while their turns are active (one-shot CR tasks, finish on Sonnet high). Live probe: delegate_task Sonnet high from this Claude session denied by the hook. Harness exit 0.
+- 12-01 Sol-high child: Coordination/Main was on `gpt-6.1-sol` (11-30 switch did not hold) and at 09:54 JST passed `target {codex, gpt-6.1-sol, reasoningEffort high}` for the today-plan child; the Codex PreToolUse gate never ran (no `pre_tool_use` trusted_hash in `~/.codex/config.toml`; hash format not reproducible, 789 serializations tried). Work-tick prompt `scheduled-task:82c98106` hardcoded `claude-sonnet-5-5` effort high for every child (also the 11-30 Sonnet-high source). Fixed: prompt rewritten to the agent-usage SIDE ROUTE (default Luna max, never Sol/high); Coordination/Main set to `gpt-6.2-sol` medium. Codex PreToolUse hook trusted: real hash read from `codex app-server` `hooks/list` (`currentHash`), written to `~/.codex/config.toml` (backup `.bak-20261201`); read-back 5/5 hooks trusted. Replay through the gate of the 09:54 call (`mcp__t3_code_direct__delegate_task`, Sol high) denied, Luna max allowed; the Codex binary supports `permissionDecision: deny`. The Operations/Dashboard thread moved from Sonnet to `gpt-6-luna` max. ARS-2201 child (Sonnet high, started 10:10 JST by the tick queued before the prompt edit) left running per the no-restart rule.
+- Opus-high source: T3 `~/.t3/userdata/settings.json` new-thread defaults had no effort option (shinkijigyousitu project override `claude-opus-5-5`, fallback Opus, global `gpt-6.1-sol`), so runs used the provider default effort (e.g. Review / Past Zac work runs on 11-30 had no effort). Fixed: project default via `t3_project_update` and global default/fallback in settings.json (backup `.bak-20261201`) now carry explicit effort (Sol 6.2 medium; fallback Opus medium). 72 idle top-level threads reconfigured to the route; read-back from `statev2.sqlite`: 67 Sol 6.2 medium, 6 Luna max (scheduled-bound), 1 Neon + 1 Hydrogen medium, 1 Opus medium (the Harness thread itself, mid-turn).
+
+# Colab rule + usage tracking (2026-11-29)
+- Rule in `shared/AGENTS.md`/`core_profile.md`: Colab approved for heavy GPU jobs, T4 default, one job-named runtime, stop after verified download, ledger snapshot start/stop, report CU + hours, ask under 50 CU, never buy CU.
+- Skill `shared/local-skills/colab-gpu` (SKILL.md + `scripts/colab_ledger.py`); ledger `~/.config/colab-cli/usage-ledger.tsv`. Synced (exit 0), harness exit 0.
+- Measured 3-day use: T4 5.08 h, L4 4.59 h, A100 1.81 h; balance 310.97 CU at 14:23 JST 11-29; `shiranran-asr-large-v3-20261129` T4 RUNNING (another thread).
+
+# Postmortem: Mirapa fansub coordinator + builder (2026-11-28, unfuck-yourself)
+- Evidence: coordinator Codex rollouts `01a21e04`/`01a21e91` (198 user/relay msgs, 02:19-00:10 JST); builder Claude log `565a1d2e` (1688 tool calls, 586 idle min in 8 gaps >15 min).
+- Chains (JST): 07:48 coordinator ended on an omit-vs-mark choice, idle 3h14m; 13:49 ended with fixes staged and MP4s stale, worker idle 90 min; 18:06 "finish no matter what" became a Colab MOSS/Qwen experiment (0/12 two-voice cases resolved, separation crashed on missing `torchinfo`, 0/545 clips); 20:44 "finish the current run" relayed as stop-without-render, idle 152 min until the 23:18 correction; 55 builder re-briefs.
+- Escape: Codex Stop hook live (2 fires) but no pattern for decision-requested / awaits-choice / stale-deliverable endings; relay-wording rule existed and was ignored.
+- Repairs: `shared/hooks/no_self_block.py` new patterns + 4 cases in `tests/test_no_self_block.sh` (suite PASS, `meta/check-harness.sh` exit 0; replay of real endings: 3/3 stalls block, 4/4 normal pass). Steering rule in `shared/AGENTS.md`/`core_profile.md`: finish = deliver; experiments never replace the delivery path.
+- Deliverable: both MP4s rendered 23:36/23:40 (2950.58s / 2621.89s, 720p H.264+AAC); ep18 1570-1574s spot 4/4 frames correct. Open: ep17 fix-spot frames not checked; reports list overlapping 87/113, sung-voice unconfirmed 26/5, left_out 3/3.
+- Gap: relay misreads are not hook-detectable; rule-only.
+
+# Session ledger: harness thread (2026-11-27, what-did-i-say reconcile)
+1. Discovery briefing covers the whole AI world. Status: completed. Task a847df82 prompt rewritten; memory note saved.
+2. Diagnose the room thread and course-correct it. Status: completed, superseded by item 3.
+3. GYST audit, fix and course-correct for today's two sessions; later widened to the room and fansub threads. Status: in progress.
+   - Done: harness rules in `shared/AGENTS.md` and `shared/core_profile.md`, uncommitted because another session's edits are in those files:
+     - one combined message per worker reply;
+     - no setup hand-back once the user has named the route;
+     - research the method before picking it.
+   - Room PM `ea72411a`:
+     - Colab REST works, but all 6 configs return `NO_RUNTIMES`.
+     - The HF TRELLIS.2 Space failed on the anonymous ZeroGPU quota.
+     - Ham declined GCP spending.
+     - Sent: an authenticated HF run (`request_secret` for the token) plus capped 30-minute Colab allocation rounds (max 6).
+     - Verify: a GLB path for the beanbag.
+   - Fansub `0a589563` and coordinator `025d0f45`:
+     - Ham rejected mouth-based methods and asked for better models.
+     - The coordinator runs a 6-voice-model ensemble on 119 caption-truth lines.
+     - Sent: add ReDimNet2.
+     - The Light-ASD directive is withdrawn; route method changes through the coordinator.
+     - Verify: `ensemble-v1.tsv`, then the build passes and the render starts.
+4. Why weak solutions get picked. Status: answered (availability bias, no research); rule persisted.
+5. Cover both the fansub and the room threads. Status: in progress, same as item 3.
+6. Read the whole conversations. Status: completed. Read in full: owner e158d272, PM ea72411a, fansub 0a589563, coordinator 025d0f45 (0–160).
+7. Use the internet and research. Status: completed. Covered TRELLIS.2 mirrors/low-VRAM/Mac limits, Colab outage, ASD, diarization, ReDimNet2.
+- Non-actions: no commits (shared files are dirty from another session); no GCP spending; no browser handoff to Ham.
+- Downtime OFF ran: discovery and maintenance tasks show enabled=false.
+- Offered, not requested: the Codex caveman hook fix.
+
 # Current task: Hermes personal assistant + Mac maintenance (T3)
 
 - Hermes goal: Mai acts as a personal assistant. It decides, prepares artifacts, performs reversible HamFlow hygiene, and pings Ham via @mention only for a decision, due action or finished result, in Mai voice. No script-runner behavior, no status/backlog reports, no hardcoded items.

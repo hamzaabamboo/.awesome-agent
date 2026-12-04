@@ -4,8 +4,7 @@
 In the Sep–Nov 2026 log audit, blocked (224), unverified (127) and question or offer (56)
 endings were among the most common replies before 1,541 corrections (classes overlap; see
 analysis/agent-log-pain-points/report-2026-11.md). Written rules already forbade them. This hook
-re-checks the ending of the final message once and sends the agent back with one instruction.
-The stop_hook_active flag guarantees at most one extra round, so the hook cannot loop.
+rechecks ordinary handoffs once. An explicitly unfinished target is checked on subsequent stops.
 """
 import json
 import re
@@ -21,13 +20,20 @@ QUOTED = re.compile(r"```.*?```|`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|‘[^’\
 NEGATION = re.compile(r"\b(nothing|none|no|not|never|0|zero)\b[^.\n]{0,20}$", re.IGNORECASE)
 FOLLOWING_NONE = re.compile(r"\s*(none|nothing|no\b|n/a|0\b|zero\b|—|-\s*$)", re.IGNORECASE)
 
+UNMET_TARGET = re.compile(
+    r"\b(?:goal|target|recovery|task|objective)\s+(?:remains?|is|still is)\s+(?:still\s+)?(?:unmet|incomplete|unfinished)\b", re.IGNORECASE)
+STOP_REASON = re.compile(
+    r"^(?:External blocker|Safe candidates exhausted|User requested stop):\s*\S.+$", re.MULTILINE | re.IGNORECASE)
+
 PATTERNS = [
     ("asks permission or offers options", False, re.compile(
         r"\b(should i|shall i|may i)\b[^\n?]*\?"
         r"|\b(want me to|do you want me to|would you like( me)? to)\b"
         r"|\bwhich (one|option)\b[^\n?]*\?"
         r"|\bsay if you want\b|\bsay so and i(?:'ll| will)\b|\blet me know if you(?:'d| would)? (?:want|like)\b"
-        r"|\b(?:the choice is yours|your call|up to you|pick one|you decide)\b",
+        r"|\b(?:the choice is yours|your call|up to you|pick one|you decide)\b"
+        r"|\bdecision (?:requested|needed|required)\b|\bawait(?:s|ing)? (?:the |your |a )?(?:pending )?(?:choice|decision)\b"
+        r"|\b(?:choice|decision) (?:stays?|remains?|is still|is) pending\b",
         re.IGNORECASE)),
     ("declares itself blocked or waiting on the user", True, re.compile(
         r"(?:^|[\n.!?]\s*)blocked\s*[:\-—]|(?<!was )(?<!were )\bstill blocked\b"
@@ -39,6 +45,11 @@ PATTERNS = [
         r"|(?:^|[\n.!?]\s*|[-•]\s*)(?:unverified|untested)\s*:"
         r"|\b(?:unverified|untested)\s*[.:]?\s*$|\bnot (?:yet )?(?:verified|tested)\s*(?:[.;:!,)]|$)"
         r"|\bno checks (were )?run\b|\bpass with limitation\b",
+        re.IGNORECASE)),
+    ("leaves the deliverable stale or unrendered", True, re.compile(
+        r"\b(?:is|are|remains?|still|stays?)\s+(?:stale|undelivered|unrendered)\b"
+        r"|\bwithout (?:those|these|the) (?:fixes|changes|corrections)\b"
+        r"|\bstaged (?:but|and) (?:not|un)(?:delivered|rendered|applied)\b",
         re.IGNORECASE)),
 ]
 
@@ -96,12 +107,23 @@ def main():
         payload = json.load(sys.stdin)
     except ValueError:
         sys.exit(0)
-    if not isinstance(payload, dict) or payload.get("stop_hook_active"):
+    if not isinstance(payload, dict):
         sys.exit(0)
     message = payload.get("last_assistant_message")
     if not isinstance(message, str) or not message.strip():
         message = last_assistant_text(payload.get("transcript_path"))
     plain = re.sub(r"[*_]+", "", QUOTED.sub(" ", message)).replace("\u2019", "'").replace("\u2018", "'")
+    if UNMET_TARGET.search(plain) and not STOP_REASON.search(plain):
+        emit_reason = (
+            "The target is still open. Take the next authorized action and verify the result. "
+            "If the user stopped work, a required external action prevents progress, or all safe candidates "
+            "are exhausted, give the actual evidence on a line beginning 'User requested stop:', "
+            "'External blocker:', or 'Safe candidates exhausted:'. Respect all existing scope limits."
+        )
+        print(json.dumps({"decision": "block", "reason": emit_reason}))
+        return
+    if payload.get("stop_hook_active"):
+        return
     hits = [label for label, negatable, pattern in PATTERNS if matches(pattern, plain[-ENDING_CHARS:], negatable)]
     if REFLEXIVE.search(plain[:OPENING_CHARS]):
         hits.append("opens with reflexive agreement instead of the concrete mistake and fix")
