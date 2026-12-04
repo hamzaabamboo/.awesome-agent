@@ -96,6 +96,7 @@ Every audit and redesign requires `the-council` with a separate independent agen
 - Ark UI headless components: `ark-ui`.
 - Park UI (Ark UI with Panda styles): `panda-css` plus `ark-ui`, and fetch `https://park-ui.com/llms.txt` for component and recipe docs. No Park UI skill exists.
 - shadcn/ui, Radix, or Base UI: `shadcn`. `shadcn-ui` (Stitch) only inside Stitch workflows.
+- Animated components on shadcn/Radix/Base UI/React Aria or shadcn-vue (enter/exit, press, swaps, animated icons, motion audits): `animate-ui`, alongside `shadcn`. Magic UI registry sections (`@magicui/*`) for marketing and landing visuals: `magic-ui`. coss ui (Base UI + Tailwind v4) projects or migrating to it: `coss`; its copy-paste patterns: `coss-particles`. React Bits has no skill; fetch `https://reactbits.dev/llms.txt` when a task names it. Vaul (drawers), Sonner (toasts), cmdk (command menus) and AutoAnimate ship no skills; use their READMEs, styled through the project's system.
 
 ### UI: design and build
 - Severe rejection of the whole design or `/trash`: `trash`. Reconstruct all earlier requirements and functions as constraints, replace the rejected direction substantially, and verify the rendered replacement with independent council; cosmetic patching does not satisfy this route.

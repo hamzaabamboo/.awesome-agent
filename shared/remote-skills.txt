@@ -61,3 +61,6 @@ blader/humanizer|humanizer
 nicobailon/visual-explainer|visual-explainer
 bergside/typeui|typeui-fundamentals
 Nanako0129/sepia|sepia,sepia-write,sepia-review,sepia-refactor,sepia-recreate,sepia-hemingway
+magicuidesign/magicui|magic-ui
+animate-ui/animate-ui|animate-ui
+origin-space/originui|coss,coss-particles
