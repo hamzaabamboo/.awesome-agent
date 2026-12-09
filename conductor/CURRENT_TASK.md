@@ -76,11 +76,10 @@
 - Next action: verify sync result, rescan new skills for vendor auto-reporting, re-enable career/travel jobs after the Codex reset.
 
 ## A298.local
-- Date/result: 2026-12-08; scheduled remote refresh, managed prompt/local-skill sync and serial checks complete. One upstream skill update failed; existing copy preserved.
-- Reconcile/scope: fetched live main before work and before delivery; equal at 9cf0d32. Preserved 72 unrelated dirty paths byte-for-byte (SHA-256 before/after) plus other sections of this record. This commit changes only this hostname section.
-- Remote skills: skills CLI 1.10.1; 303 configured installed skills from 68 registry rows (working-tree rows; affaan-m/ECC verification-loop not installed, so not cloned). `DISABLE_TELEMETRY=1 SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <names> --global --yes`, exit 1. Updated 29 by lock hash: anidoodle, avoid-ai-writing, better-layout, diagram-design, hyperframes, hyperframes-cli, hyperframes-registry, media-use, oil-motion-effect, remotion-{best-practices,captions,create,docs,interactivity,license,maps,markup,multimedia,render,saas,studio,to-hyperframes,upgrade}, setup-matt-pocock-skills, setup-ts-deep-modules, shadcn, style-sampling, ui-styling, ui-ux-pro-max. Added/removed 0; unconfigured changed 0.
-- Failed: react:components — No matching skills found (same as prior runs); original lock entry and copy retained.
-- Run note: first update attempt was a no-op because zsh passed all names as one argument; rerun with split args. Removed leftover `$TMPDIR/skills-KbOez4` (108 MB ECC clone from an earlier failed install, no holders) on request of PC maintenance thread; CLI cleaned its own temp dirs.
-- Sync/verification: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes` exit 0; 32/32 local skills in 3 stores; 3 prompt + 2 hook links resolve. `bash meta/check-harness.sh` exit 0: 6 shell suites, 19 evaluator, 9 parser tests (file lacks exec bit; run via bash).
-- Toolchain: upgrade deferred, active browser session ars4565 (not touched). Claude 2.1.337, Codex 0.174.0, agent-browser 0.45.0. Disk 6.6 GiB free at start, 7.8 GiB after. No services, audio, browser settings, paid calls, reporting or deployment; no delegates or Colab.
-- Evidence: .build/daily-maintenance-2026-12-08-A298/ (protected hashes, lock snapshots, update/sync/check logs, results.json). Next: retry react:components and toolchain gate.
+- Date/result: 2026-12-09; scheduled remote refresh, managed prompt/local-skill sync and checks complete. One upstream skill failed; existing copy preserved.
+- Reconcile/scope: fetched live main first; local equal to origin/main. Pre-existing dirty paths unchanged (porcelain diff empty before/after). Commit changes only this hostname section.
+- Remote skills: `DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <334 names> --global --yes`, exit 1. Updated 20 by lock hash: after-effects, animation-principles, beat-sync-editing, better-accessibility, break, color-motion, data_analysis, design-system, diagram-design, gemini-live-api-dev, hyperframes, logo-animation, media-use, motion-art-direction, motion-background, pandas-pro, remotion-to-hyperframes, remotion-video, shot-composition, ui-ux-pro-max. Added/removed 0.
+- Failed: react:components — No matching skills found (recurring); lock entry and copy retained.
+- Sync/verification: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes` exit 0. `bash meta/check-harness.sh` exit 0. Disk 14 GiB free.
+- Toolchain: not run (token-saving mode). No services, audio, browser settings, paid calls, reporting or deployment.
+- Evidence: .build/daily-maintenance-2026-12-09-A298/. Next: retry react:components.
