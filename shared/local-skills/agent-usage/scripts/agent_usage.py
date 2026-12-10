@@ -11,6 +11,8 @@ STATE_DIR = os.path.expanduser("~/.config/agent-usage")
 CLAUDE_SNAPSHOT = os.path.join(STATE_DIR, "claude.json")
 CLAUDE_CACHE = os.path.join(STATE_DIR, "claude-token-cache.json")
 STATE = os.path.join(STATE_DIR, "state.json")
+CLAUDE_MAX_AGE = 3600
+ROUTE_PIN =os.path.join(STATE_DIR, "route-pin.txt")
 CODEX_SESSIONS = os.path.expanduser("~/.codex/sessions")
 CLAUDE_PROJECTS = os.path.expanduser("~/.claude/projects")
 COLAB_LEDGER = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "colab-gpu", "scripts", "colab_ledger.py")
@@ -72,6 +74,8 @@ def claude_limits():
         return None
     with open(CLAUDE_SNAPSHOT, encoding="utf-8") as handle:
         snap = json.load(handle)
+    if time.time() - snap["ts"] > CLAUDE_MAX_AGE:
+        return {"source": f"{fmt(snap['ts'])} (stale, ignored)", "windows": {}}
     spans = {"five_hour": ("5h", 300), "seven_day": ("weekly", 10080)}
     windows = {}
     for key, (label, minutes) in spans.items():
@@ -152,20 +156,27 @@ def worst(windows):
     return max((w["verdict"] for w in windows.values()), key=order.get, default="UNKNOWN")
 
 
+def read_pin():
+    try:
+        with open(ROUTE_PIN, encoding="utf-8") as handle:
+            return handle.read().strip() or None
+    except OSError:
+        return None
+
+
 def route(codex_state, claude_state):
     codex_v = worst(codex_state["windows"]) if codex_state else "UNKNOWN"
     if codex_state and codex_state.get("reached"):
         codex_v = "STOP"
     claude_v = worst(claude_state["windows"]) if claude_state else "UNKNOWN"
+    pinned = read_pin()
+    if pinned:
+        return codex_v, claude_v, pinned
     if claude_v in ("OK", "UNKNOWN"):
         return codex_v, claude_v, "main claude-opus-5-5 medium; side claude-sonnet-5-5 medium"
     if claude_v == "AHEAD":
         return codex_v, claude_v, "main claude-opus-5-5 medium; side claude-sonnet-5-5 medium (Claude ahead of pace: narrow fan-out)"
-    if codex_v == "OK":
-        return codex_v, claude_v, "main gpt-6.1-sol medium; side gpt-6-luna max (Claude at limit)"
-    if codex_v in ("AHEAD", "UNKNOWN"):
-        return codex_v, claude_v, "main gpt-6.1-sol medium; side gpt-6-luna medium (Claude at limit)"
-    return codex_v, claude_v, "main gemini-4-neon medium; side gemini-4-hydrogen medium (Claude and Codex constrained)"
+    return codex_v, claude_v, "main gemini-4-neon low; side gemini-4-hydrogen medium (Claude at limit; OpenAI models are never routed)"
 
 
 def show_windows(name, state):
