@@ -76,10 +76,10 @@
 - Next action: verify sync result, rescan new skills for vendor auto-reporting, re-enable career/travel jobs after the Codex reset.
 
 ## A298.local
-- Date/result: 2026-12-09; scheduled remote refresh, managed prompt/local-skill sync and checks complete. One upstream skill failed; existing copy preserved.
-- Reconcile/scope: fetched live main first; local equal to origin/main. Pre-existing dirty paths unchanged (porcelain diff empty before/after). Commit changes only this hostname section.
-- Remote skills: `DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <334 names> --global --yes`, exit 1. Updated 20 by lock hash: after-effects, animation-principles, beat-sync-editing, better-accessibility, break, color-motion, data_analysis, design-system, diagram-design, gemini-live-api-dev, hyperframes, logo-animation, media-use, motion-art-direction, motion-background, pandas-pro, remotion-to-hyperframes, remotion-video, shot-composition, ui-ux-pro-max. Added/removed 0.
+- Date/result: 2026-12-11; scheduled remote refresh, managed prompt/local-skill sync and checks complete. One upstream skill failed; existing copy preserved.
+- Reconcile/scope: fetched live main first. Local main held one unpushed non-maintenance commit (9d0283a, routing rules); this maintenance commit was built directly on origin/main and pushed alone, leaving 9d0283a unpushed. Pre-existing dirty paths unchanged (porcelain diff empty before/after).
+- Remote skills: `DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <334 names> --global --yes`, exit 1. Updated 26 by lock hash: ask-matt, avoid-ai-writing, break-ui, design-md, diagram-design, gemini-live-api-dev, grilling, hyperframes, hyperframes-cli, media-use, oil-motion-effect, playwright-cli, prompt-master, react-vite-dashboard, remotion, reverse-any-video, shadcn-ui, stitch-loop, stitch::{code-to-design,generate-design,manage-design-system,react-components,react-native,upload-to-stitch}, style-sampling, ui-ux-pro-max. Added/removed 0.
 - Failed: react:components — No matching skills found (recurring); lock entry and copy retained.
-- Sync/verification: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes` exit 0. `bash meta/check-harness.sh` exit 0. Disk 14 GiB free.
+- Sync/verification: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes` exit 0. `bash meta/check-harness.sh` exit 0. Disk 15 GiB free.
 - Toolchain: not run (token-saving mode). No services, audio, browser settings, paid calls, reporting or deployment.
-- Evidence: .build/daily-maintenance-2026-12-09-A298/. Next: retry react:components.
+- Evidence: .build/daily-maintenance-2026-12-11-A298/. Next: retry react:components.
