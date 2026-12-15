@@ -1,13 +1,13 @@
 # Daily skills/config maintenance
 
 ## Tanyawats-MacBook-Pro.local
-- Date: 2026-12-11. `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`, `HOMEBREW_NO_ANALYTICS=1` set. No services, audio, browser settings, PRs, merges, deployment or paid calls.
-- Reconcile: fetched live `origin/main` (`4ade41a`, 8 commits ahead of `136425a`), fast-forwarded `main`, and 3-way merged overlapping local edits. Preserved staged `shared/remote-skills.txt`, pre-existing unstaged edits and untracked files, and `stash@{0}` (`b94cdac`), `{1}` (`1621df6`), `{2}` (`e589610`), `{3}` (`19a3f40`), `{4}` (`9b382c4`). Protected-file SHA-256 identical after sync and checks.
-- Disk: `18Gi` available on `/System/Volumes/Data`.
-- Toolchain: `meta/update-toolchain.sh` skipped because `agent-browser session list` showed 2 active sessions (`hamshop`, `gemini-web`); left untouched. Installed: Claude Code `2.1.332`, `codex-cli 0.174.0`, `agent-browser 0.45.0`, `node v26.14.0`, `skills` CLI `1.10.1`.
-- Remote skills: installed 48 missing configured skills (plus `ui-ux-pro-max` hash change) from merged `shared/remote-skills.txt` (97 rows; lock keys 525 -> 573) with `SKILLS_CLONE_CONCURRENCY=1`, exit 0. Explicit `SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <551 names> -g -y` exited 1: 98 updated by lock hash (`after-effects`..`write-swift`), 0 added, 0 removed, 1 failed (`react:components`: `No matching skills found`). Preserved 22 unrelated lock keys and 22 upstream-deleted entries (`resolving-merge-conflicts`, `computer-use`, 5 langchain skills, `stitch-design`, 14 hyperframes skills).
-- Sync: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes --verbose` exited 0. Entries: 600 `~/.agents/skills`, 558 `~/.claude/skills`, 583 `~/.gemini/config/skills` (0 broken); managed prompt, hook and skill links resolve.
-- Verification: serial `bash meta/check-harness.sh` exited 0 (6 shell suites passed, 19 evaluator tests OK, 9 parser tests passed). Logs in `.build/daily-maintenance-2026-12-11-local/`.
+- Date: 2026-12-15. `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`, `HOMEBREW_NO_ANALYTICS=1` set. No services, audio, browser settings, PRs, merges, deployment or paid calls.
+- Reconcile: fetched live `origin/main` (`a756243`, 1 commit ahead of `68f5092`), fast-forwarded `main` while preserving staged `shared/remote-skills.txt`, pre-existing unstaged edits (including `conductor/CURRENT_TASK.md` 2026-12-06 entries) and untracked files, plus `stash@{0}` (`b94cdac`), `{1}` (`1621df6`), `{2}` (`e589610`), `{3}` (`19a3f40`), `{4}` (`9b382c4`). Protected-file SHA-256 identical after sync and checks.
+- Disk: `4.7Gi` (`4798MB`) available on `/System/Volumes/Data`.
+- Toolchain: `meta/update-toolchain.sh` skipped because `agent-browser session list` showed 3 active sessions (`hamshop`, `gemini-web`, `mail`); left untouched. Installed: Claude Code `2.1.332`, `codex-cli 0.177.4`, `agent-browser 0.45.0`, `node v26.15.0` (`skills` latest `1.11.0`).
+- Remote skills: explicit `SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <551 names> -g -y` exited 1: `100` updated by lock hash (`afk`..`writing-skills`), `0` added, `0` removed, `1` failed (`react:components`: `No matching skills found`). Preserved `22` unrelated lock keys and `23` upstream-deleted entries (`2` mattpocock, `1` orca, `5` langchain, `1` stitch-design, `14` hyperframes).
+- Sync: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes --verbose` exited 0 (`shared/AGENTS.md` unchanged). Entries: `600` `~/.agents/skills` (17 pre-existing legacy dangling links), `559` `~/.claude/skills` (19 pre-existing legacy dangling links), `583` `~/.gemini/config/skills` (`0` broken); managed prompt, hook and skill links resolve.
+- Verification: serial `bash meta/check-harness.sh` exited 0 (6 shell suites passed, 19 evaluator tests OK, 9 parser tests passed). Logs in `.build/daily-maintenance-2026-12-15-local/`.
 
 ## A298
 - Date: 2026-12-04. `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`, `HOMEBREW_NO_ANALYTICS=1` set. No services, audio, browser settings, PRs, merges, deployment or paid calls.
