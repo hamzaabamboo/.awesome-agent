@@ -76,10 +76,7 @@
 - Next action: verify sync result, rescan new skills for vendor auto-reporting, re-enable career/travel jobs after the Codex reset.
 
 ## A298.local
-- Date/result: 2026-12-11; scheduled remote refresh, managed prompt/local-skill sync and checks complete. One upstream skill failed; existing copy preserved.
-- Reconcile/scope: fetched live main first. Local main held one unpushed non-maintenance commit (9d0283a, routing rules); this maintenance commit was built directly on origin/main and pushed alone, leaving 9d0283a unpushed. Pre-existing dirty paths unchanged (porcelain diff empty before/after).
-- Remote skills: `DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <334 names> --global --yes`, exit 1. Updated 26 by lock hash: ask-matt, avoid-ai-writing, break-ui, design-md, diagram-design, gemini-live-api-dev, grilling, hyperframes, hyperframes-cli, media-use, oil-motion-effect, playwright-cli, prompt-master, react-vite-dashboard, remotion, reverse-any-video, shadcn-ui, stitch-loop, stitch::{code-to-design,generate-design,manage-design-system,react-components,react-native,upload-to-stitch}, style-sampling, ui-ux-pro-max. Added/removed 0.
-- Failed: react:components — No matching skills found (recurring); lock entry and copy retained.
-- Sync/verification: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes` exit 0. `bash meta/check-harness.sh` exit 0. Disk 15 GiB free.
-- Toolchain: not run (token-saving mode). No services, audio, browser settings, paid calls, reporting or deployment.
-- Evidence: .build/daily-maintenance-2026-12-11-A298/. Next: retry react:components.
+- 2026-12-15. Registry 75 lines. skills@latest update -g -y targeted 317 names serially, exit 1. 74 lock hashes changed, zero adds/removals, 18 unrelated entries unchanged. Retained 30 upstream deletion warnings.
+- react:components failed with No matching skills found. Existing copy retained. Upstream lists stitch::react-components separately. BMAD add selected only bmad-agent-ux-designer. bmad-ux absent from full-depth list.
+- Skills-only sync passed. 31 local skill directories present, four prompt links verified. Harness passed 6 shell suites, 19 Python and 9 Node tests. Toolchain held for active browser session. Claude 2.1.347, Codex 0.177.4, agent-browser 0.45.0 unchanged.
+- Isolated publication from origin/main preserves unrelated local commit and dirty work. Evidence in .build/daily-maintenance-2026-12-15-A298/.
