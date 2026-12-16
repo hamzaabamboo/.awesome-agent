@@ -76,7 +76,9 @@
 - Next action: verify sync result, rescan new skills for vendor auto-reporting, re-enable career/travel jobs after the Codex reset.
 
 ## A298.local
-- 2026-12-15. Registry 75 lines. skills@latest update -g -y targeted 317 names serially, exit 1. 74 lock hashes changed, zero adds/removals, 18 unrelated entries unchanged. Retained 30 upstream deletion warnings.
-- react:components failed with No matching skills found. Existing copy retained. Upstream lists stitch::react-components separately. BMAD add selected only bmad-agent-ux-designer. bmad-ux absent from full-depth list.
-- Skills-only sync passed. 31 local skill directories present, four prompt links verified. Harness passed 6 shell suites, 19 Python and 9 Node tests. Toolchain held for active browser session. Claude 2.1.347, Codex 0.177.4, agent-browser 0.45.0 unchanged.
-- Isolated publication from origin/main preserves unrelated local commit and dirty work. Evidence in .build/daily-maintenance-2026-12-15-A298/.
+- 2026-12-16. Registry 77 lines, skills CLI 1.11.0. Telemetry opt-outs enabled. Origin fetched; original unpublished commit and unrelated dirty/untracked work preserved.
+- Updates: 327 installed configured names checked, 14 lock hashes changed, six additions from four whole-repository entries, zero removals; all 18 unrelated lock entries unchanged. Retained 31 upstream-deletion warnings. react:components failed with No matching skills found; existing copy retained.
+- BMAD installer selected bmad-agent-ux-designer but omitted bmad-ux. Fixed installer to use skills@latest and verify configured selectors after installation. Real rerun now exits 1 with Remote skill installation incomplete for that registry entry. bmad-ux remains unavailable; registry preserved.
+- Toolchain: no active browser sessions. Claude Code 2.1.347 to 2.1.348; Codex 0.177.4 to 0.178.0; agent-browser 0.45.0 to 0.45.1 in both unique Node installs. Updater succeeded; unrelated Homebrew ipatool metadata warning left untouched.
+- Sync: skills-only completed; 32 local skill directories and four managed prompt links verified. Existing serial harness passed six shell suites, 19 Python and nine Node tests. Updated installer regressions and scoped publication harness passed.
+- Publication scope: installer, existing installer regressions and this hostname section only. Isolated checkout based on live origin/main excludes pre-existing edits and unpublished commit. Evidence in .build/daily-maintenance-2026-12-16-A298/.

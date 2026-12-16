@@ -73,7 +73,7 @@ while IFS= read -r entry <&3; do
     fi
 
     if [ "$DRY_RUN" = true ]; then
-        printf '%s\n' "npx skills add ${args[*]}"
+        printf '%s\n' "npx --yes skills@latest add ${args[*]}"
         continue
     fi
 
@@ -89,8 +89,12 @@ while IFS= read -r entry <&3; do
     fi
 
     if [ "$SKILLS_RUNNER" = "bun" ]; then
-        bun x --bun skills add "${args[@]}"
+        bun x --bun skills@latest add "${args[@]}"
     else
-        npx skills add "${args[@]}"
+        npx --yes skills@latest add "${args[@]}"
+    fi
+    if ! is_installed "$repo" "$skill"; then
+        echo "Remote skill installation incomplete: $entry" >&2
+        exit 1
     fi
 done 3< "$REMOTE_SKILLS_FILE"
