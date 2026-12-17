@@ -76,9 +76,8 @@
 - Next action: verify sync result, rescan new skills for vendor auto-reporting, re-enable career/travel jobs after the Codex reset.
 
 ## A298.local
-- 2026-12-16. Registry 77 lines, skills CLI 1.11.0. Telemetry opt-outs enabled. Origin fetched; original unpublished commit and unrelated dirty/untracked work preserved.
-- Updates: 327 installed configured names checked, 14 lock hashes changed, six additions from four whole-repository entries, zero removals; all 18 unrelated lock entries unchanged. Retained 31 upstream-deletion warnings. react:components failed with No matching skills found; existing copy retained.
-- BMAD installer selected bmad-agent-ux-designer but omitted bmad-ux. Fixed installer to use skills@latest and verify configured selectors after installation. Real rerun now exits 1 with Remote skill installation incomplete for that registry entry. bmad-ux remains unavailable; registry preserved.
-- Toolchain: no active browser sessions. Claude Code 2.1.347 to 2.1.348; Codex 0.177.4 to 0.178.0; agent-browser 0.45.0 to 0.45.1 in both unique Node installs. Updater succeeded; unrelated Homebrew ipatool metadata warning left untouched.
-- Sync: skills-only completed; 32 local skill directories and four managed prompt links verified. Existing serial harness passed six shell suites, 19 Python and nine Node tests. Updated installer regressions and scoped publication harness passed.
-- Publication scope: installer, existing installer regressions and this hostname section only. Isolated checkout based on live origin/main excludes pre-existing edits and unpublished commit. Evidence in .build/daily-maintenance-2026-12-16-A298/.
+- 2026-12-17. Registry 79 lines (76 repos), skills CLI 1.11.0. DO_NOT_TRACK, DISABLE_TELEMETRY and HOMEBREW_NO_ANALYTICS set. Origin fetched; local main (1 unpublished commit, 3 behind) and its unrelated dirty/untracked work preserved.
+- Toolchain: no active browser sessions. Claude Code 2.1.348 to 2.1.351; Codex 0.178.0 and agent-browser 0.45.1 already current. Updater exit 0; unrelated Homebrew ipatool metadata warning left untouched.
+- Updates: `skills@latest update <352 configured names> -g -y`, clone concurrency 1. 12 lock hashes changed (agent-wrapped, avoid-ai-writing, brand, break-ui, design-md, hyperframes-cli, oil-motion-effect, remotion, stitch-loop, stitch::generate-design, stitch::react-components, ui-ux-pro-max); 0 added, 0 removed; 5 unrelated lock entries unchanged. Failed: react:components, No matching skills found (existing copy retained).
+- Sync: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes` exit 0. Serial `meta/check-harness.sh` exit 0 (shell suites, hooks, 9/9 Node tests).
+- Publication: run executed on the Claude work account, whose organization policy denies `git push`; commit made on local branch `maint/A298-2026-12-17` from live origin/main, not pushed. Evidence in .build/daily-maintenance-2026-12-17-A298/.
