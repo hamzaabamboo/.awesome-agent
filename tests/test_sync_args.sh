@@ -33,7 +33,7 @@ test_flag "-c" "Clean mode enabled."
 test_flag "--clean" "Clean mode enabled."
 
 output=$(SKIP_REMOTE_SKILLS_INSTALL=false $SYNC_SCRIPT --dry-run --yes)
-if [[ "$output" != *"npx skills add "* ]]; then
+if [[ "$output" != *"npx --yes skills@latest add "* ]]; then
     echo "FAIL: dry run did not delegate to remote skill installer dry run"
     echo "$output"
     exit 1
