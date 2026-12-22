@@ -16,7 +16,7 @@ description: Capture, compare, and publish design-to-implementation screenshots 
 7. Inspect the highest normalized diffs and the side-by-side composites before editing UI.
 8. Iterate in this order: source map, one current capture, RMSE/diff, visual inspection, code change, recapture the same ID.
 9. Upload final source/current/comparison images with `gh pr edit <number> --repo <owner>/<repo> --attach <path> (repeat --attach for each file)`.
-10. Update the PR with the GitHub-hosted table and include the exact head SHA, workflow links, and any remaining real checks.
+10. Update the PR with the GitHub-hosted table, workflow links and any remaining real checks. Leave commit hashes out of the text.
 11. Before finalizing, remove screenshot-only preview routes, scratch components, scratch assets, and project-local docs.
 
 ## RMSE Rules

@@ -26,7 +26,7 @@ Both modes are query-first. Compaction alone does not justify rereading every in
    - files changed during this task and whether each change is verified;
    - running foreground command, browser/session state, external operation state, and latest real result;
    - artifacts already read, artifacts still unread, blockers, and unanswered questions.
-6. Write `/tmp/un-dumb-yourself/$CODEX_THREAD_ID.md` only when the canonical record cannot hold the immediate volatile state without exceeding its 200-line or 16-KiB limit. Replace the same thread file atomically. Use this exact structure:
+6. Write `/tmp/un-dumb-yourself/${CODEX_THREAD_ID:-$CLAUDE_CODE_SESSION_ID}.md` only when the canonical record cannot hold the immediate volatile state without exceeding its 200-line or 16-KiB limit. Replace the same thread file atomically. Use this exact structure:
 
 ```markdown
 # Recovery Capsule

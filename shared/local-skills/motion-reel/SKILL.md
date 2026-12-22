@@ -1,6 +1,6 @@
 ---
 name: motion-reel
-description: Make motion-graphics videos rendered from code (Remotion or a seek(t) canvas page + headless browser + ffmpeg) - product launch/promo reels, feature highlight videos, showreels, animated explainers, music videos, release trailers - with real product UI, kinetic type, beat-synced cuts and an original synthesized soundtrack, then critique your own frames until they hold up. Use this whenever the user asks for a video, promo, trailer, reel, "motion graphic", "make a 15s/20s video", an animation to announce a release or feature, video music/soundtrack, or mentions Remotion, HyperFrames, seek(t), contact sheets, or the Opus 5.5 motion-design trend, even if they don't say "motion design".
+description: Make motion-graphics videos rendered from code (Remotion or a seek(t) page plus ffmpeg) - promos, launch and feature videos, trailers, showreels, animated explainers, music videos - with real product UI, beat-synced cuts and an original soundtrack. Use for any request for a video, reel, trailer, motion graphic, release animation or video soundtrack, or when Remotion or HyperFrames is mentioned.
 ---
 
 # Motion Reel
@@ -41,6 +41,7 @@ Viewers want to see the actual product. Abstract motion *supports* the UI; it ne
 
 ## 3. Render contract
 
+- Settle live or offline first: a browser animation that must hold 60 fps and an offline render that can take its time per frame need different builds.
 - Every frame is a pure function of the frame number: no timers, CSS transitions, `Math.random`, or state carried between frames. Seed noise with a hash of the frame.
 - Route B (Remotion) is fine and fast for React/TS teams; route A (one `index.html` with `window.seek(t)`, Playwright frames → ffmpeg) is the zero-dependency default. Use what the project already knows.
 - Pick the BPM so a beat is an integer number of frames (30 fps: 150 BPM = 12 frames). Put every cut, slam and hit on that grid.
@@ -87,7 +88,7 @@ What makes it a song people will sit through:
 2. Open the contact sheet and phone sheet and look properly. Then render full-res stills (`remotion still --frame=N`) of every scene whose sheet thumbnail looks crowded.
 3. Score 1–10: hook, readability at phone size, motion quality, variety, composition, brand/UI accuracy, sound sync.
 4. Hunt specifically for: text colliding with UI cards (zooms and fly-ins sweeping over headlines), overlays off their target, wrapped/clipped headlines, dead beats, grey mush on cut frames, jumping backgrounds, stale or awkward UI text.
-5. Fix the three worst, re-render, compare. Repeat until every score is 8+. Then one full render, then verify duration/streams/loudness and look at the final contact sheet.
+5. Fix the three worst, re-render, compare. Repeat until every score is 8+ or three rounds are done, then name what is still weak. Then one full render, then verify duration/streams/loudness and look at the final contact sheet.
 6. Before the full render, watch a low-resolution draft at normal speed: stills cannot prove reading holds or rhythm. Check every beat plus 0.3 s after it, and transitions at ±0.1 s.
 7. On the final file: scan frame differences for one-frame pops, check loops in position and velocity, and make frame 0 a real composed image (it is the thumbnail).
 8. Run the critique as a separate read-only sub-agent when available, and have a fresh agent state the message from the frames alone. If it cannot, the film fails.

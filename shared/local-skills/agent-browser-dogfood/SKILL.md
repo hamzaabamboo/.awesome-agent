@@ -44,9 +44,10 @@ Copy the report template into the output directory and fill in the header fields
 cp {SKILL_DIR}/templates/dogfood-report-template.md {OUTPUT_DIR}/report.md
 ```
 
-Start a named session:
+Start a named session. The launch arguments prevent a macOS keychain password prompt:
 
 ```bash
+export AGENT_BROWSER_ARGS="--use-mock-keychain,--password-store=basic,--mute-audio"
 agent-browser --session {SESSION} open {TARGET_URL}
 agent-browser --session {SESSION} wait --load networkidle
 ```
@@ -179,20 +180,15 @@ agent-browser --session {SESSION} close
 ```
 3. Tell the user the report is ready and summarize findings: total issues, breakdown by severity, and the most critical items.
 
+Never click `mailto:`, `tel:` or other non-http(s) links; read the href instead.
+
 ## GUIDANCE
 
-* **Repro is everything.** Every issue needs proof -- but match the evidence to the issue. Interactive bugs need video and step-by-step screenshots. Static bugs (typos, placeholder text, visual glitches visible on load) only need a single annotated screenshot.
-* **Don't record video for static issues.** A typo or clipped text doesn't benefit from a video. Save video for issues that involve user interaction, timing, or state changes.
-* **For interactive issues, screenshot each step.** Capture the before, the action, and the after -- so someone can see the full sequence.
-* **Write repro steps that map to screenshots.** Each numbered step in the report should reference its corresponding screenshot. A reader should be able to follow the steps visually without touching a browser.
-* **Be thorough but use judgment.** You are not following a test script -- you are exploring like a real user would. If something feels off, investigate.
-* **Write findings incrementally.** Append each issue to the report as you discover it. If the session is interrupted, findings are preserved. Never batch all issues for the end.
 * **Never delete output files.** Do not `rm` screenshots, videos, or the report mid-session. Do not close the session and restart. Work forward, not backward.
 * **Keep the initial pass black-box.** Source access is limited to the component/schema mapping needed by the authorized `break-ui` stage above. All visual findings still require browser observations; source inspection is not proof.
 * **Check the console.** Many issues are invisible in the UI but show up as JS errors or failed requests.
 * **Test like a user, not a robot.** Try common workflows end-to-end. Click things a real user would click. Enter realistic data.
 * **Type like a human.** When filling form fields during video recording, use `type` instead of `fill` -- it types character-by-character. Use `fill` only outside of video recording when speed matters.
-* **Pace repro videos for humans.** Add `sleep 1` between actions and `sleep 2` before the final result screenshot. Videos should be watchable at 1x speed -- a human reviewing the report needs to see what happened, not a blur of instant state changes.
 * **Be efficient with commands.** Batch multiple `agent-browser` commands in a single shell call when they are independent (e.g., `agent-browser ... screenshot ... && agent-browser ... console`). Use `agent-browser --session {SESSION} scroll down 300` for scrolling -- do not use `key` or `evaluate` to scroll.
 
 ## REFERENCES

@@ -14,7 +14,8 @@ A repo-managed prompt and local-skill layer for Gemini CLI, Claude Code, Codex, 
 ### `shared/`
 - `shared/core_profile.md`: Canonical persona and operating rules.
 - `shared/skill_system.md`: `skills.sh` usage policy.
-- `shared/AGENTS.md`: Generated unified prompt for Claude, Gemini, Codex, and Hermes.
+- `shared/AGENTS.md`: Generated unified prompt for Claude, Gemini, Codex, and Hermes. Not tracked: `meta/sync.sh` renders it per machine.
+- `shared/routes/`: Routing detail read on demand. `shared/machines/<hostname>.md`: rules for one machine; private ones go in `<hostname>.local.md`, which is ignored.
 - `shared/local-skills/`: Repo-local custom skills only.
 - `shared/remote-skills.txt`: Remote skill repos that should be installed via `skills.sh`.
 - `shared/wrappers/`: Repo-managed executable wrappers linked into `~/.local/bin`.
@@ -88,7 +89,7 @@ Wrappers in `shared/wrappers/` are linked into `~/.local/bin` by sync. The `clau
 
 Running `meta/sync.sh`:
 
-1. Renders `shared/AGENTS.md` from `shared/core_profile.md` plus `shared/skill_system.md`.
+1. Renders `shared/AGENTS.md` from `shared/core_profile.md`, `shared/skill_system.md` and the matching `shared/machines/` files.
 2. Normalizes local skills into `.build/skills`, symlinks `~/.agent/skills` to that build, and links each repo-local skill into `~/.agents/skills` without replacing global skills.
 3. Registers `~/.agents/skills` as Hermes's external skill directory and installs the unified prompt as Hermes's additive `agent.system_prompt` when Hermes is installed.
 4. Links repo-local skills into `~/.claude/skills` and links `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, and `~/.codex/AGENTS.md` to the shared prompt.

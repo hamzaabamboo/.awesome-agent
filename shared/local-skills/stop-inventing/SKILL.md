@@ -1,6 +1,6 @@
 ---
 name: stop-inventing
-description: Read every authoritative reference completely and execute its requirements literally without inventing features, facts, data, constraints, fallbacks, interpretations, scope, or substitutions. Use when the user invokes `$stop-inventing`, says to stop inventing, tells the agent to read or follow all references, says the answer or implementation contradicts supplied sources, prohibits assumptions or invention, provides source-of-truth assets or examples, or requires exact conformance to existing documentation, designs, code, specifications, logs, sessions, or artifacts.
+description: Work strictly from the supplied references, adding no features, facts, data, fallbacks or scope. Use for `$stop-inventing`, when told to stop inventing or follow the references, or when output contradicts its sources or must match them exactly.
 ---
 
 # Stop Inventing

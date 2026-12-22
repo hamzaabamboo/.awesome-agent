@@ -1,6 +1,6 @@
 ---
 name: look-at-the-screen
-description: Inspect the actual visible artifact before interpreting, diagnosing, editing, testing, or claiming visual correctness. Use whenever the user supplies or references a screenshot, image, screen recording, browser page, app screen, rendered document, design, mockup, canvas, terminal capture, or other visual state; asks the agent to look, see, inspect, compare, verify, show, or match what is on screen; says the visible result contradicts code, logs, tests, or prior reasoning; or expresses frustration that the agent is reasoning without directly examining the displayed artifact.
+description: Look at the actual pixels before interpreting, fixing or claiming anything visual. Use when a screenshot, recording, page, app screen, document or design is supplied or referenced, or when the screen contradicts the code or tests.
 ---
 
 # Look At The Screen

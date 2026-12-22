@@ -18,12 +18,40 @@ REFLEXIVE = re.compile(
     re.IGNORECASE)
 QUOTED = re.compile(r"```.*?```|`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|‘[^’\n]*’", re.DOTALL)
 NEGATION = re.compile(r"\b(nothing|none|no|not|never|0|zero)\b[^.\n]{0,20}$", re.IGNORECASE)
-FOLLOWING_NONE = re.compile(r"\s*(none|nothing|no\b|n/a|0\b|zero\b|—|-\s*$)", re.IGNORECASE)
+FOLLOWING_NONE = re.compile(
+    r"\s*[:=]?\s*(none|nothing|no\b|n/a|0\b|zero\b|—|-\s*$"
+    r"|(?:(?:are|were|is|was|now|all|both)\s+)*(?:finished|done|closed|resolved|fixed|completed?|cleared)\b)",
+    re.IGNORECASE)
 
 UNMET_TARGET = re.compile(
     r"\b(?:goal|target|recovery|task|objective)\s+(?:remains?|is|still is)\s+(?:still\s+)?(?:unmet|incomplete|unfinished)\b", re.IGNORECASE)
 STOP_REASON = re.compile(
     r"^(?:External blocker|Safe candidates exhausted|User requested stop):\s*\S.+$", re.MULTILINE | re.IGNORECASE)
+POLICY_STOP = re.compile(
+    r"\b(?:org(?:anization)?(?:'s)? policy|managed policy|company policy|work account)\b[^.\n]{0,180}"
+    r"\b(?:cannot continue|can't continue|cannot proceed|can't proceed)\b"
+    r"|\b(?:cannot|can't) (?:continue|proceed|finish)\b[^.\n]{0,140}"
+    r"\b(?:org(?:anization)?(?:'s)? policy|managed policy|company policy)\b"
+    r"|\b(?:org(?:anization)?(?:'s)? policy|managed policy|company policy)\b[^.\n]{0,80}"
+    r"\bprevents? (?:me|us) from (?:completing|finishing|continuing)\b"
+    r"|\b(?:managed|company|organization) policy\b[^.\n]{0,80}"
+    r"\bprevents? (?:this|the) task from (?:being completed|being finished|continuing)\b"
+    r"|\b(?:managed|company|organization) policy\b[^.\n]{0,120}[.]\s*"
+    r"(?:therefore|so|because of (?:that|this))[,]?\s+(?:(?:I|we)\s+)?(?:cannot|can't) (?:continue|proceed|finish)\b",
+    re.IGNORECASE)
+POLICY_CHECK = (
+    "A policy restriction is being used as a task-wide stopping reason. Check the exact operation and "
+    "actual denial before claiming it prevents this task. Complete and verify every independently "
+    "permitted in-scope action, and do not abandon the task or deny it speculatively. Mentioning another "
+    "provider or account is not itself a violation: any independently authorized task may be "
+    "dispatched to an eligible child while the parent continues unaffected work, provided its scope is "
+    "authorized, the provider is eligible, the result is verified, and no managed policy is modified and "
+    "no restricted data is transferred. Determine whether the restriction applies to this provider or to "
+    "the task itself; do not turn one provider's limitation into a task-wide ban. Honor actual permission "
+    "boundaries and tool denials. If the exact remaining operation is prohibited for every eligible "
+    "provider, report "
+    "that operation and its denial once, separately from completed work."
+)
 
 PATTERNS = [
     ("asks permission or offers options", False, re.compile(
@@ -50,6 +78,19 @@ PATTERNS = [
         r"\b(?:is|are|remains?|still|stays?)\s+(?:stale|undelivered|unrendered)\b"
         r"|\bwithout (?:those|these|the) (?:fixes|changes|corrections)\b"
         r"|\bstaged (?:but|and) (?:not|un)(?:delivered|rendered|applied)\b",
+        re.IGNORECASE)),
+]
+
+WHOLE_MESSAGE_PATTERNS = [
+    ("hands back open or remaining items instead of finishing them", True, re.compile(
+        r"\bopen items?\b|\bremaining (?:items?|work|tasks?|todos?)\b|\bloose ends?\b|\bstill owed\b"
+        r"|\bleft open\b|\bstill open\b",
+        re.IGNORECASE)),
+    ("reports a defect it noticed but did not fix", True, re.compile(
+        r"\b(?:saw|noticed|spotted|found|seen)\b[^.\n]{0,100}?\bbut\b[^.\n]{0,40}?"
+        r"\b(?:didn't|did not|haven't|have not|not|never)\s+(?:yet\s+)?(?:fix|fixed|change|changed|address|addressed)\b"
+        r"|\b(?:didn't|did not|haven't|have not|couldn't|could not)\s+(?:yet\s+)?fix(?:ed)?\b"
+        r"|\bnot (?:yet )?fixed\b|\bunfixed\b|\bworth (?:a look|fixing|checking|a fix)\b",
         re.IGNORECASE)),
 ]
 
@@ -124,7 +165,11 @@ def main():
         return
     if payload.get("stop_hook_active"):
         return
+    if POLICY_STOP.search(plain):
+        print(json.dumps({"decision": "block", "reason": POLICY_CHECK}))
+        return
     hits = [label for label, negatable, pattern in PATTERNS if matches(pattern, plain[-ENDING_CHARS:], negatable)]
+    hits += [label for label, negatable, pattern in WHOLE_MESSAGE_PATTERNS if matches(pattern, plain, negatable)]
     if REFLEXIVE.search(plain[:OPENING_CHARS]):
         hits.append("opens with reflexive agreement instead of the concrete mistake and fix")
     if not hits:

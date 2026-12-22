@@ -5,11 +5,11 @@ description: Run heavy GPU work (Whisper large-v3 ASR, source separation, audio 
 
 # Colab GPU
 
-Colab is the approved GPU route. The account holds a finite compute-unit (CU) balance; every runtime spends it whether it computes or idles. Use it when it pays, and record what it costs.
+Colab is the approved GPU route. The account holds a finite compute-unit (CU) balance; every runtime spends it whether it computes or idles. Record what each one costs.
 
 ## When to use it
 
-- Never run neural-network inference or training (PyTorch, MPS, ONNX models of any size: ASR, separation, transcription, beat tracking) on this Mac. It has 16 GB RAM and a near-full disk; on 2026-12-21 a local PyTorch transcription model reached 25.5 GB resident with 13.3 GB wired and the kernel watchdog rebooted the machine. Run it on Colab even when it looks small or fast locally. All data crunching goes there too, with no exceptions: audio analysis (librosa, pYIN, onsets), evaluation and comparison scripts, builds and rendering. The Mac only uploads inputs, downloads results and opens them.
+- Never run neural-network inference or training (PyTorch, MPS, ONNX models of any size: ASR, separation, transcription, beat tracking) on this Mac. It has 16 GB RAM and a near-full disk, and a local model has crashed it before. Run it on Colab even when it looks small or fast locally. All data crunching goes there too, with no exceptions: audio analysis (librosa, pYIN, onsets), evaluation and comparison scripts, builds and rendering. The Mac only uploads inputs, downloads results and opens them.
 
 - Work that needs no GPU (analysis, builds, rendering) runs on a CPU runtime: `colab new` without `--gpu`.
 - One runtime per task. Reuse a running session for the same task instead of creating another.

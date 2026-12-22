@@ -322,6 +322,28 @@ sync_claude_skill_links() {
     sync_relative_skill_links "$TARGET_ROOT/.claude/skills" "../.." "Claude"
 }
 
+sync_claude_extra_config_dirs() {
+    local primary="$TARGET_ROOT/.claude"
+    local dir entry name
+    for dir in "$TARGET_ROOT"/.claude-*/; do
+        dir="${dir%/}"
+        [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+        link_path "$AGENTS_MD" "$dir/CLAUDE.md"
+        for name in settings.json hooks commands; do
+            [ -e "$primary/$name" ] && link_path "$primary/$name" "$dir/$name"
+        done
+        run mkdir -p "$dir/skills"
+        for entry in "$dir"/skills/*; do
+            [ -L "$entry" ] && [ ! -e "$entry" ] && run rm -f "$entry"
+        done
+        for entry in "$primary"/skills/*; do
+            name="$(basename "$entry")"
+            [ "$name" = synced ] && continue
+            link_path "$entry" "$dir/skills/$name"
+        done
+    done
+}
+
 sync_antigravity_skill_links() {
     sync_relative_skill_links "$TARGET_ROOT/.gemini/config/skills" "../../.." "Antigravity" "$TARGET_ROOT/.agents/skills"
 }
@@ -353,6 +375,14 @@ render_agents_prompt() {
     cat "$CORE_PROFILE" > "$AGENTS_MD"
     printf '\n' >> "$AGENTS_MD"
     cat "$SKILL_SYSTEM" >> "$AGENTS_MD"
+
+    local machine machine_file
+    machine="${AGENT_MACHINE:-$(hostname -s | tr '[:upper:]' '[:lower:]')}"
+    for machine_file in "$PROJECT_ROOT/shared/machines/$machine.md" "$PROJECT_ROOT/shared/machines/$machine.local.md"; do
+        [ -f "$machine_file" ] || continue
+        printf '\n' >> "$AGENTS_MD"
+        cat "$machine_file" >> "$AGENTS_MD"
+    done
 
     python3 - "$BUILD_SKILLS_DIR" >> "$AGENTS_MD" <<'PY'
 import pathlib
@@ -548,6 +578,7 @@ sync_claude_skill_links
 sync_antigravity_skill_links
 
 link_path "$AGENTS_MD" "$TARGET_ROOT/.claude/CLAUDE.md"
+sync_claude_extra_config_dirs
 link_path "$AGENTS_MD" "$TARGET_ROOT/.gemini/GEMINI.md"
 
 if [ "$SKILLS_ONLY" = false ]; then

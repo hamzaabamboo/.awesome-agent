@@ -41,6 +41,7 @@ ralph-runner.log
 !public/**/*.svg
 
 # Local state / Config
+shared/AGENTS.md
 .gemini/
 .claude/
 *.local.md

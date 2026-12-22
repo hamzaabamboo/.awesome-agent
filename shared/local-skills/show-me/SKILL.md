@@ -1,6 +1,6 @@
 ---
 name: show-me
-description: Make active work continuously visible and course-correctable through headed browsers, live hot-reload views, VS Code-visible files, screenshots, videos, rendered mockups, or directly inspectable artifacts. Use when the user invokes `$show-me`, says “show me,” “I want to see,” “open it,” “headed,” “live view,” “hot reload,” “what are you doing,” “where are you at,” asks to watch every step, or objects that work/testing/thinking is hidden, silent, happening in a void, or not tangible.
+description: Keep work visible while it happens: headed browser, live preview, screenshots or files the user can open. Use for `$show-me`, "show me", "open it", "I want to see", "where are you at", or when the user objects that work is hidden.
 ---
 
 # Show Me
@@ -55,7 +55,7 @@ During browser testing, never click or navigate `mailto:`, `tel:`, or non-HTTP(S
 
 ## Opening Surfaces
 
-- Use `open` only when the user explicitly authorizes it in the current turn.
+- A request in the current turn to show, open or reveal something authorizes `open` for that item.
 - Never use `osascript`, AppleScript, Automator, Finder automation, Terminal automation, or other macOS GUI/system automation.
 - When opening is not authorized, surface the exact clickable artifact path and keep working.
 - Name exactly what was opened and where. “Shown” without a discoverable target fails.
@@ -66,7 +66,7 @@ During browser testing, never click or navigate `mailto:`, `tel:`, or non-HTTP(S
 - Update on every material state transition, failure, corrected direction, and final artifact.
 - For long operations, expose authoritative progress, remain attached, and show failure plus corrective action immediately.
 - Use event-driven updates. Do not emit arbitrary minute-by-minute chatter, stale “running” claims, spinners without progress detail, or command diaries.
-- Every checkpoint must contain: current visible artifact, observed state, material change, remaining work, and next visible action.
+- Each update names the visible artifact, what changed and what is next.
 
 ## Completion Gate
 

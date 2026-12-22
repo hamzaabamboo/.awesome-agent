@@ -1,6 +1,6 @@
 ---
 name: what-did-i-say
-description: Re-read and reconcile every direct user message in the complete current session into one authoritative, ordered todo before responding or continuing work. Audit current-session skill invocations and what subsequently went wrong, then execute the user's operative wording literally. Never read prior sessions or other projects. Use when the user invokes `$what-did-i-say`, asks what they said or requested in this session, sends multiple rapid-fire additions or corrections, says instructions were missed or ignored, or expresses frustration that current-session requirements, skill invocations, priorities, permissions, or explicit non-actions were lost.
+description: Re-read every user message in the current session, reconcile them into one ordered todo, then carry it out literally. Use for `$what-did-i-say`, "what did I ask", rapid-fire corrections, or complaints that instructions were missed. Current session only.
 ---
 
 # What Did I Say
@@ -88,7 +88,7 @@ For rapid-fire input received during execution, pause at the next safe boundary,
 
 Before reporting completion:
 
-1. Re-read every direct user message in the current session again.
+1. Read any user message that arrived since the ledger was last updated.
 2. Reconcile each request against the ledger.
 3. Verify every non-superseded item is completed or explicitly blocked.
 4. Execute every invoked skill's completion gate.

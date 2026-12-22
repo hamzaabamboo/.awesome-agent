@@ -36,24 +36,12 @@ Use this when the task is bigger than a surgical edit or when the user asks for 
 - Keep internal approval, external-mutation audit notes, command diaries, and raw chat process out of reviewer-facing PR bodies unless explicitly requested.
 - If visible UI changes after media is captured, regenerate the affected evidence or mark it stale.
 
-## Subagents
-
-- Use subagents for independent research, implementation, and verification slices.
-- Dispatch only when the slices are truly independent or when verification can run in parallel with implementation.
-- Before dispatching subagents, identify the source-of-truth artifact for the slice and include it in the prompt.
-- Give each subagent a narrow task, explicit read/write scope, constraints, expected output, and the evidence it must return.
-- Subagent returns must cite the files, line numbers, commands, screenshots, browser states, or external artifacts they inspected. Unsupported summaries are not evidence.
-- Do not let subagents redefine the goal. Integrate their output against the user's requested end state.
-- Verify subagent results yourself before relying on them. Agent summaries are not completion evidence.
-- Close subagents when their output has been integrated.
-
 ## No Passive Waiting
 
 - Do not stop at passive waiting.
 - Do not use sleep loops as a substitute for work, reading, or state inspection.
 - If a check, deploy, test, browser run, upload, or review is in progress, query the authoritative state with a bounded target and max attempt/time budget.
 - Read the result after each check and choose the next concrete action.
-- Run commands one by one unless the user explicitly asks for batching or the command is an established single project script.
 - Do not write "waiting for X" and end the turn when the state can be queried.
 - If the user interrupts a wait or poll, stop polling immediately, stop any background poller you started, and report the latest authoritative state.
 - Only stop when blocked by required user input or an external state you cannot query.

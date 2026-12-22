@@ -46,7 +46,7 @@ Apply real fixes for every confirmed finding yourself. Fix the root cause, not t
 
 ## Step 4 — Fresh re-review after fixes
 
-After each in-scope fix, re-establish the target list from the current request and live artifact state. Use fresh reads, without carrying forward the previous review's framing. One complete clean review is sufficient unless the active task explicitly requires a repeat threshold.
+After each in-scope fix, re-establish the target list from the current request and live artifact state. Use fresh reads, without carrying forward the previous review's framing. One complete clean review is enough. Stop after two rounds and report what is left, unless the task sets a repeat threshold.
 
 Do not repeat an unchanged review merely to make a finding disappear. If the same confirmed finding cannot be fixed in scope, the target becomes undecidable, or a review remains unverifiable, surface the exact evidence to the user.
 

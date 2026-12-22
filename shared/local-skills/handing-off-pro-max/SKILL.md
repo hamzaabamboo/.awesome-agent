@@ -1,6 +1,6 @@
 ---
 name: handing-off-pro-max
-description: Produce a complete, continuation-safe operational handoff before context compression, changing the agent handling a project, stopping work, leaving documentation, or whenever the user says handoff, hand over, continue later, preserve context, everything in context, exact commands, or no summary. Use this before `un-dumb-yourself before`; it replaces vague status summaries with a current, exhaustive, evidence-backed handoff another agent can execute without rediscovery.
+description: Write a complete, evidence-backed handoff another agent can resume without rediscovery. Use when another agent takes over, work stops with documentation, or the user asks for a handoff, a continuation record or "everything in context".
 ---
 
 # Handing Off Pro Max
@@ -160,7 +160,7 @@ Before leaving the task:
 2. Read the finished handoff from top to bottom against the latest user request and the source-of-truth artifact.
 3. Confirm another agent can identify the exact first command, current state, every important prior command, every changed artifact, every failure/recovery path, and every unverified requirement without searching the old conversation.
 4. Record the exact verification artifact in `## 13. Handoff receipt`.
-5. If compression is next, update `/tmp/un-dumb-yourself/$CODEX_THREAD_ID.md` only after this handoff is complete, then invoke `un-dumb-yourself before`.
+5. If compression is next, update `/tmp/un-dumb-yourself/${CODEX_THREAD_ID:-$CLAUDE_CODE_SESSION_ID}.md` only after this handoff is complete, then invoke `un-dumb-yourself before`.
 
 ## Courta reference standard
 
