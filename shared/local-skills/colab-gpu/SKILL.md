@@ -9,8 +9,9 @@ Colab is the approved GPU route. The account holds a finite compute-unit (CU) ba
 
 ## When to use it
 
-- Use Colab when the local run is measured or documented to take much longer than the Colab run (more than about 3x), or the model does not run on MPS.
-- Keep short jobs, CPU-bound work, composition and final encodes local unless a measured Colab run beats them.
+- Never run neural-network inference or training (PyTorch, MPS, ONNX models of any size: ASR, separation, transcription, beat tracking) on this Mac. It has 16 GB RAM and a near-full disk; on 2026-12-21 a local PyTorch transcription model reached 25.5 GB resident with 13.3 GB wired and the kernel watchdog rebooted the machine. Run it on Colab even when it looks small or fast locally. All data crunching goes there too, with no exceptions: audio analysis (librosa, pYIN, onsets), evaluation and comparison scripts, builds and rendering. The Mac only uploads inputs, downloads results and opens them.
+
+- Work that needs no GPU (analysis, builds, rendering) runs on a CPU runtime: `colab new` without `--gpu`.
 - One runtime per task. Reuse a running session for the same task instead of creating another.
 - Accelerator: T4 by default. L4 or A100 only when T4 is measured too slow or out of memory for this job; state the measurement when choosing it.
 - Never run `colab pay`, buy compute units or change the subscription.
@@ -22,6 +23,8 @@ Ledger script: `scripts/colab_ledger.py`. It appends balance snapshots to `~/.co
 1. Before `colab new` or `colab run`: `python3 scripts/colab_ledger.py snapshot <session-name>:start`. If the balance is under 50 CU, ask the user before starting a runtime.
 2. Name the session after its job (`-s mirapa-asr`), so history and ledger rows map to the task.
 3. Give every remote job a bounded lifetime and read its progress from its own output. Never leave a runtime polling or idle.
+   - Launch any job longer than a few minutes detached (`nohup <cmd> > /content/<job>.log 2>&1 &`) and print per-epoch or per-step timing to that log. A long job inside a `colab exec` cell blocks the kernel, so nothing else can be checked, and piping exec output through `tail` hides all progress until it exits.
+   - In the smoke run, measure throughput and GPU utilization (`nvidia-smi`, `top`). If the input pipeline holds the GPU near 0% (the standard T4 has 2 vCPUs), shrink or cache inputs before the full run.
 4. After the results are downloaded and verified locally, `colab stop -s <name>`, confirm it is gone with `colab sessions`, then `python3 scripts/colab_ledger.py snapshot <session-name>:stop`.
 5. In the final message for the task, report the CU spent (start minus stop balance) and the runtime hours per accelerator.
 6. For a usage question or a daily review, run `python3 scripts/colab_ledger.py report --days N`. It lists every session with accelerator, start, end or RUNNING, and hours, then the balance trend.
@@ -32,7 +35,12 @@ The CLI needs ADC auth and no telemetry: run it as `DO_NOT_TRACK=1 ~/.local/bin/
 
 - `colab usage`: balance, current burn rate, active assignments.
 - `colab sessions` and `colab status -s NAME`: what is running.
-- `colab new -s NAME --accelerator T4`, `colab run`, `colab exec`, `colab upload`, `colab download`, `colab ssh -s NAME -- CMD`.
+- `colab new -s NAME --gpu T4` (the flag is `--gpu`; `--accelerator` does not exist), `colab run`, `colab exec -s NAME -f script.py`, `colab upload -s NAME LOCAL REMOTE`, `colab download -s NAME REMOTE LOCAL`.
+- `colab ssh` needs a local SSH public key; without one, launch detached jobs from a short `colab exec -f` script that calls `subprocess.Popen("nohup ... &", shell=True)`.
+- faster-whisper/CTranslate2 on the CUDA 13 runtime (checked 2026-12-19): install `nvidia-cublas-cu12 'nvidia-cudnn-cu12==9.*'` and start the job with `LD_LIBRARY_PATH=/usr/local/lib/python3.13/dist-packages/nvidia/cublas/lib:/usr/local/lib/python3.13/dist-packages/nvidia/cudnn/lib`; pin `'av>=15,<17'` or decode_audio fails on `metadata_errors`. kotoba-whisper-v2.0-faster dumps core with `word_timestamps=True`; use it for text only.
+- `colab exec` gives up after 30 s without output: pass `--timeout N`, or detach the job and poll its log.
+- Large single uploads and downloads time out (seen from about 10 MB): send files one by one, retry, and leave out of the download anything already on the Mac.
+- Pack archives on the Mac with `COPYFILE_DISABLE=1 tar ...`; otherwise `._` files land next to every file and break globs.
 - `colab stop -s NAME`: release the VM.
 
 ## Shared account rules
