@@ -1,6 +1,6 @@
 ---
 name: clean-shit-up
-description: Close out work and leave the machine clean. Saves what was learned, removes temp files, caches, leftover processes and finished worktrees, then hands over. Use it whenever the user says "clean up", "clean shit up", "free up space", "clear cache", "remove temp files", "document everything" or "hand over", when the disk is nearly full, or from the hourly cleanup task. Not for the end of every task.
+description: Close out work and leave the machine clean. Saves what was learned, removes temp files, caches, leftover processes and finished worktrees, then hands over. Use it whenever the user says "clean up", "clean shit up", "free up space", "clear cache", "remove temp files", "document everything" or "hand over". Runs only when the user asks.
 ---
 
 # Clean Shit Up
@@ -11,7 +11,6 @@ Leave only the work and what the next person needs. **Save before you delete**: 
 
 | When | Steps |
 |---|---|
-| The hourly cleanup task | 4 (parts 3 to 6) and 6, within the limits in its prompt |
 | The user asked for everything, or just named the skill | 1 to 6 |
 | The user asked for space, cache or temp files only | 1, 2 for your own temp files, 4, 6 |
 | The user asked for documentation or a handover only | 1, 2, 5, 6 |
