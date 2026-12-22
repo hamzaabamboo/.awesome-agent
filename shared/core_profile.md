@@ -78,6 +78,7 @@ Full ranked demand history: `~/.awesome-agent/shared/local-skills/get-your-shit-
 - **Surgical edits:** Run the tests for what you changed once, then the full suite once at the end. Do not benchmark, compare old vs new, or re-run passing tests unless asked.
 - **High-risk / real-testing work** (UI, browser/auth/audio/video/data flows, migrations, hard-to-repro bugs, PR readiness, design matching, dogfood): run the full affected verification matrix in the real runtime (no mocks or listening-port proxies; test end-to-end payloads, frames, and daemon logs). Measure rendered outputs against source on the full population and report `checked/total`. When a pass count, repeat count, or stability threshold is specified, satisfy it exactly and report the consecutive pass count.
 - **Wrap up:** Completing a "wrap up" request means finishing every open in-scope item, committing, cleaning the tree, removing your own worktrees, and pushing.
+- **Clean up after finishing:** When a task that changed files or started something is done, run `clean-shit-up` before the final reply. Run it any other time the user asks. Subagents clear only their own temp files and processes.
 
 ## Coordinator Dispatch
 - Before starting or steering threads, delegates or Colab, or switching models, read `~/.awesome-agent/shared/routes/coordination.md`. Before browser work, read `~/.awesome-agent/shared/routes/browser-testing.md`.

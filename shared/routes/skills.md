@@ -42,6 +42,7 @@ Before changing steering, skill routing, or model defaults, define the requested
 ### Agent setup and orchestration
 - Auditing agent configuration drift in this repository: `health`.
 - Parallel independent work: `dispatching-parallel-agents`.
+- Closing out work, freeing disk space, clearing caches or temp files, or documenting and handing over in one go: `clean-shit-up`. Only a handover: `handing-off-pro-max`. Only surviving compaction: `un-dumb-yourself`.
 - Inactive until Orca is installed: `orca-cli`, `orchestration`, `orca-*`, `jira-tickets`, `linear-tickets`. Handoffs always use `handing-off-pro-max`, never Orca.
 - Never use Orca `computer-use`; it drives native GUI apps, which the macOS automation ban forbids.
 - `design-mobile-apps` (Sleek) requires `SLEEK_API_KEY`; skip it while the key is unset.
