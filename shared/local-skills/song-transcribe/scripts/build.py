@@ -4,16 +4,17 @@
 # ///
 import argparse
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
 import audit
 import checks
 import curation
+import engrave
 import evidence
 import harmony
 import musicxml_fix
+import notes
 import numpy as np
 import playable
 import repeats
@@ -30,7 +31,6 @@ from vocal_pitch import track_f0
 
 MIN_MELODY_MATCH = 0.85
 MIN_CLICK_SHARE = 0.85
-MSCORE = shutil.which("mscore") or "/Applications/MuseScore 4.app/Contents/MacOS/mscore"
 
 
 def audio_duration(path):
@@ -123,18 +123,6 @@ def chart_markdown(song, bars):
     if row:
         lines.append("| " + " | ".join(row) + " |")
     return "\n".join(lines) + "\n"
-
-
-def render_pdfs(files, pdf_dir):
-    pdf_dir.mkdir(parents=True, exist_ok=True)
-    job = [{"in": str(f), "out": str(pdf_dir / (f.stem + ".pdf"))} for f in files]
-    job_path = pdf_dir / "mscore-job.json"
-    job_path.write_text(json.dumps(job))
-    result = subprocess.run([MSCORE, "-j", str(job_path)], capture_output=True, text=True)
-    job_path.unlink()
-    missing = [j["out"] for j in job if not Path(j["out"]).exists()]
-    if missing:
-        raise SystemExit(f"MuseScore failed for {missing}\n{result.stderr[-2000:]}")
 
 
 def main():
@@ -267,9 +255,10 @@ def main():
         musicxml_fix.fix(path)
         if name.startswith("part:"):
             musicxml_fix.multimeasure_rests(path)
+        musicxml_fix.hide_only_part_name(path)
     if not args.no_pdf:
-        render_pdfs(list(written.values()), out / "pdf")
-        checks.page_images(out / "pdf", out / "pages")
+        engrave.render_pdfs(list(written.values()), out / "pdf")
+        engrave.page_images(out / "pdf", out / "pages")
         cut = checks.pdfs_missing_title(out / "pdf", song.title)
         wide = checks.wide_titles([p["name"] for p in song.parts], song.title)
         if wide:
@@ -278,6 +267,7 @@ def main():
             rep["flags"].append(f"Title not printed in full in: {', '.join(cut)}")
     (out / "report.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False, default=str))
 
+    (out / "notes.md").write_text(notes.markdown(rep))
     viewer.write(out, song, written, rep, bars, args.raw, args.audio)
     print(json.dumps({"out": str(out), "flags": rep["flags"], "parts": [p["name"] for p in song.parts]},
                      ensure_ascii=False, indent=1))

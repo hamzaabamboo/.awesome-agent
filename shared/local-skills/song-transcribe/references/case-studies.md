@@ -153,6 +153,21 @@ All three are J-pop at 176-200 BPM in 4/4. Ballads, swing, 6/8 and songs without
 - **Fix:** merge once, after the last op.
 - **Lesson:** after editing chords, compare the whole chart with the previous one, not only the edited bars.
 
+## 20. The score and the sound part after a jump
+
+- **Seen:** playing from the start stayed in time. After choosing a section or looping, the highlight ran early or late.
+- **Check:** decode the audio, play it after a seek, and find where the sound really is.
+- **Found:** the mix was a variable-bitrate MP3, which browsers seek by estimate: up to 1.11 s off. The stems, at a constant bitrate, were within 0.02 s.
+- **Fix:** the viewer gets a constant-bitrate mix. 18 jumps landed within 0.026 s.
+- **Lesson:** test sync after jumps, not only from the start, and measure the sound itself, not the player's clock.
+
+## 21. A part highlights the wrong bar
+
+- **Seen:** the Bass part of C lit bar 46 while bar 42 played. The lead sheet was right.
+- **Found:** two causes. Verovio gives a multi-bar rest the time of one bar, or none at the start of a part. And after a jump the browser reports a time just before the bar line, so 118 of 188 chord-bar clicks in A lit the bar before.
+- **Fix:** the viewer maps each drawn bar to the recording and allows 20 ms at bar lines. All 3,597 bars in 20 views are right.
+- **Lesson:** check every bar of every view at its first moment, not one bar in the middle.
+
 ## Add a case
 
 After a song, add a case when a defect was new, or when an existing fix failed. Keep it to one defect and use this shape:

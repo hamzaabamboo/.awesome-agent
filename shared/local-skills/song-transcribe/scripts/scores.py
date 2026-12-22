@@ -117,6 +117,8 @@ class SongModel:
         self.key_by_measure = self.key_by_measure[:len(kept)]
 
     def respell_chords(self):
+        if self.chords and self.chords[0][1].is_rest:
+            self.chords = self.chords[1:]
         self.chords = resolve_augmented(self.chords)
         self.chords = [(b, c.respelled(lambda pc, k=self.key_at(b), flat=c.quality not in LEADING_TONE_QUALITIES:
                                        pc_name(pc, k, flat))) for b, c in self.chords]

@@ -18,10 +18,10 @@ Turn a recording into music a musician can read. The models produce a draft; you
 | Beats and downbeats | Beat This! | Colab |
 | Second pitch track, to check the melody | CREPE on the vocal stem | Colab |
 | Pitch evidence, grid, quantizing, notation, audit, edits | `scripts/build.py` and its modules | Colab |
-| Engraving and page images | MuseScore 4.7.8, poppler | Colab |
-| Viewer, library | `assets/viewer.html`, `scripts/viewer.py`, `scripts/library.py` + Verovio 6.5.0 | made on Colab, opened from disk |
+| Engraving and page images | MuseScore 4.7.8, poppler, `assets/engraving.mss` | Colab in a build; `scripts/engrave.py` on the Mac for a redraw |
+| Viewer, library | `assets/viewer.*`, `scripts/viewer.py`, `scripts/library.py` + Verovio 6.5.0 | Colab in a build; on the Mac for a redraw |
 
-The Mac only uploads, downloads and opens files.
+Colab is for the models and for `build.py`, which analyses audio. Take a runtime for those only, and stop it as soon as the results are down. A change to the pages or the viewer needs no runtime: run `scripts/engrave.py FINAL...` (PDFs, about 5 s per song), then `scripts/library.py LIBRARY FINAL...`, on the Mac.
 
 Weights are non-commercial: personal use only. SheetSage2 and MuScriptor are gated on Hugging Face; the token lives in `~/.cache/huggingface/token` and `run_remote.py` uploads it to the runtime and deletes it there.
 
@@ -83,7 +83,7 @@ Run step 3 again. It prints every quality measure before and after. A line marke
 
 ### 7. Open it as the user will
 
-Open `LIBRARY/index.html` from `file://` in the browser. For each song: the score renders, play highlights the notes, section loop and speed work, and the PDF links open.
+Open `LIBRARY/index.html` from `file://` in the browser. For each song, in the lead sheet, the chords, the full score and every part: play highlights the right bar, also right after choosing a section and while looping. Speed, muting and free scrolling work during playback, and the download links open. Check a laptop and a phone width.
 
 **Done when** every song in the job has been opened and played.
 
@@ -119,7 +119,7 @@ The gate passes only when all of these hold:
 - `melody_vs_singing.written_note_cores` is at least 0.85. This flag can only be fixed, never explained away. It scores the middle half of each note, because slides into and out of a note miss any written pitch.
 - Every other flag in `report.json` is resolved, or explained to the user with its bar number or section.
 - You looked at every page after the last rebuild.
-- The viewer plays from `file://` with the notes highlighting.
+- The viewer plays from `file://` with the notes highlighting. Flags, checks and other internal findings stay out of it; they belong in `Transcription notes.md`.
 
 You cannot hear the audio. Say so, and name what is unconfirmed by ear.
 
@@ -150,8 +150,8 @@ You cannot hear the audio. Say so, and name what is unconfirmed by ear.
 }
 ```
 
-Chord labels use Harte syntax: `root:quality[/bass]`, qualities `maj min dim aug 7 maj7 min7 dim7 hdim7 minmaj7 sus2 sus4 sus4(b7) maj6 min6`, bass as degree (`/3`, `/b7`) or note (`/E`). Bars are the printed bar numbers. Ops run in order; equal neighbouring chords are merged once, after the last op. Every applied op is listed in the report and the viewer's Curation report tab.
+Chord labels use Harte syntax: `root:quality[/bass]`, qualities `maj min dim aug 7 maj7 min7 dim7 hdim7 minmaj7 sus2 sus4 sus4(b7) maj6 min6`, bass as degree (`/3`, `/b7`) or note (`/E`). Bars are the printed bar numbers. Ops run in order; equal neighbouring chords are merged once, after the last op. Every applied op is listed in `report.json` and, in words, in the song folder's `Transcription notes.md`. A new op needs a line in `scripts/notes.py`.
 
 ## Report to the user
 
-Link `LIBRARY/index.html` once (each song folder holds `Viewer.html`, `PDF/`, `MusicXML/` and `Chords.md`), then per song: give tempo/key/bars, the curation edits you made and why (one line each), the measures that got worse, and any defect you could not resolve with its bar number. Report Colab CU spent and runtime hours per the `colab-gpu` skill.
+Link `LIBRARY/index.html` once (each song folder holds `Viewer.html`, `PDF/`, `MusicXML/`, `Chords.md` and `Transcription notes.md`), then per song: give tempo/key/bars, the curation edits you made and why (one line each), the measures that got worse, and any defect you could not resolve with its bar number. Report Colab CU spent and runtime hours per the `colab-gpu` skill.

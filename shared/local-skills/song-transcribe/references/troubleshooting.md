@@ -8,6 +8,8 @@ Find the symptom, run the check, then apply the fix. Work from the top: a wrong 
 | Everything is syncopated | `beat_contrast` of the chosen grid (below 1 = off-beats) | Rerun the `beats` and `stems` steps if either is missing; the build then picks the grid by drum audio | 1 |
 | Every phrase starts a beat late or early | Chorus entries and chord changes against beat 1; `backbeat_on_2_and_4` | `"grid": {"downbeat_shift": N}`. A 2-beat shift does not change the backbeat count, so use the chord changes | 1 |
 | Odd bars in a steady song | `meters` flag, `beat_grid.fixed_click`, `repeats.passages[].bar_lines_off` | Fix the grid, not the bars. If a bar really is short, the repeat shows which one: move it with `bar_lengths`. Report it | 2, 17 |
+| The highlight and the sound part after a jump | `media/mix.mp3` is at a constant bitrate | Rebuild; `viewer.copy_media` re-encodes the mix | 20 |
+| One part highlights the wrong bar | Its long rests; `mapBars` in `assets/viewer.js` | Compare each lit bar with the time, in every view | 21 |
 | A chord vanished near an edit | The chart in `final.prev` against the new one | Set it again with `set_chord` | 19 |
 | Two choruses with different chords or bar lines | `repeats.passages` | `set_chord` or `copy_chords` from the bar named in `better`; section marks on the paired bars | 18 |
 | Section marks or keys a few bars off | Whether the grid changed since `edits.json` was written | Re-place the bar numbers | 11 |

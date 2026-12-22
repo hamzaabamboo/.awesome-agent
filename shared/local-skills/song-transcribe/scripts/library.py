@@ -6,34 +6,38 @@ import shutil
 from pathlib import Path
 from urllib.parse import quote
 
-from viewer import label, slug, verovio_engine
+from viewer import ASSETS, SHARED, label, slug, verovio_engine
 
 PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Transcriptions</title>
+<title>Songs</title>
 <style>
-  :root {{ --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dd; --paper:#fbfaf7; --accent:#c2410c; }}
-  body {{ margin:0; font:15px/1.45 -apple-system, "Hiragino Sans", "Segoe UI", sans-serif; color:var(--ink); background:var(--paper); }}
-  main {{ max-width:880px; margin:0 auto; padding:28px 20px 60px; }}
-  h1 {{ font-size:22px; margin:0 0 18px; }}
-  .song {{ display:flex; gap:16px; align-items:center; flex-wrap:wrap; background:white; border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:10px; }}
-  .song .t {{ flex:1; min-width:220px; }}
-  .song h2 {{ font-size:17px; margin:0; }}
-  .song .m {{ color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }}
-  .song a {{ text-decoration:none; color:var(--ink); border:1px solid var(--line); border-radius:16px; padding:5px 12px; font-size:14px; }}
-  .song a.open {{ background:var(--ink); color:white; border-color:var(--ink); }}
-  .song a:hover {{ border-color:var(--accent); }}
+  @font-face {{ font-family:Accidentals; src:local("Apple Symbols"), local("Segoe UI Symbol"), local("DejaVu Sans"); unicode-range:U+266D, U+266F; }}
+  :root {{ --ink:#1d1d1f; --muted:#62626a; --line:#e3e3e6; --fill:#f1f1f3; --accent:#c2410c; }}
+  body {{ margin:0; font:15px/1.45 Accidentals, -apple-system, "Hiragino Sans", "Segoe UI", sans-serif; color:var(--ink); background:white; }}
+  main {{ max-width:760px; margin:0 auto; padding:40px 16px 60px; }}
+  h1 {{ font-size:22px; margin:0 12px 16px; }}
+  ul {{ list-style:none; margin:0; padding:0; }}
+  li {{ display:flex; align-items:center; gap:8px; border-top:1px solid var(--line); }}
+  a {{ color:inherit; text-decoration:none; border-radius:8px; }}
+  a:hover {{ background:var(--fill); }}
+  a:focus-visible {{ outline:2px solid var(--accent); outline-offset:-2px; }}
+  .song {{ flex:1; min-width:0; margin:4px 0; padding:12px; }}
+  .song b {{ margin-right:8px; font-size:17px; font-weight:650; }}
+  .song span {{ display:inline-block; color:var(--muted); }}
+  .song small {{ display:block; font-size:13px; color:var(--muted); }}
+  .pdf {{ flex:none; padding:12px; color:var(--accent); }}
 </style>
 </head>
-<body><main><h1>Transcriptions</h1>{songs}</main></body>
+<body><main><h1>Songs</h1><ul>{songs}</ul></main></body>
 </html>
 """
 
-SONG = """<div class="song"><div class="t"><h2>{title}</h2><div class="m">{meta}</div></div>
-<a class="open" href="{folder}/Viewer.html">Open</a><a href="{folder}/PDF/Lead%20sheet.pdf">Lead sheet PDF</a><a href="{folder}/PDF">All PDFs</a></div>"""
+SONG = """<li><a class="song" href="{folder}/Viewer.html"><b>{name}</b><span>{artist}</span><small>{meta}</small></a>
+<a class="pdf" href="{folder}/PDF/Lead%20sheet.pdf" aria-label="Lead sheet PDF, {name}">Lead sheet PDF</a></li>"""
 
 
 def read_song(final):
@@ -62,10 +66,14 @@ def export(final, dest, engine_rel):
             downloads.append({"label": f"{nice} (PDF)", "href": str((pdf_dir / f"{nice}.pdf").relative_to(dest))})
         shutil.copy(score_file(final, name), dest / "MusicXML" / f"{nice}.musicxml")
     shutil.copy(final / "chords.md", dest / "Chords.md")
+    shutil.copy(final / "notes.md", dest / "Transcription notes.md")
     downloads += [{"label": f"{label(name)} (MusicXML)", "href": f"MusicXML/{label(name)}.musicxml"} for name in song["xml"]]
     downloads.append({"label": "Chord chart (text)", "href": "Chords.md"})
     song.update(downloads=downloads, verovio=engine_rel, library="../index.html")
-    shutil.copy(final / "viewer" / "index.html", dest / "Viewer.html")
+    page = (ASSETS / "viewer.html").read_text()
+    for name in SHARED:
+        page = page.replace(f'"{name}"', f'"../_engine/{name}"')
+    (dest / "Viewer.html").write_text(page)
     (dest / "data.js").write_text("window.SONG = " + json.dumps(song, ensure_ascii=False) + ";\n")
     return song
 
@@ -93,14 +101,16 @@ def main():
     args.library.mkdir(parents=True, exist_ok=True)
     (args.library / "_engine").mkdir(exist_ok=True)
     shutil.copy(verovio_engine(), args.library / "_engine" / "verovio.js")
+    for name in SHARED:
+        shutil.copy(ASSETS / name, args.library / "_engine" / name)
     cards = []
     for final in args.finals:
         song = read_song(final)
         folder = folder_name(song["title"])
         song = export(final, args.library / folder, "../_engine/verovio.js")
-        r = song["report"]
-        meta = f"{' / '.join(dict.fromkeys(r['keys']))} · ♩ = {round(song['tempo'])} · {r['bars']} bars"
-        cards.append(SONG.format(title=html.escape(song["title"]), meta=html.escape(meta),
+        name, _, artist = song["title"].partition(" / ")
+        meta = f"{', '.join(song['keys']).replace('#', '♯')}, {round(song['tempo'])} BPM"
+        cards.append(SONG.format(name=html.escape(name), artist=html.escape(artist), meta=html.escape(meta),
                                  folder=html.escape(quote(folder))))
     (args.library / "index.html").write_text(PAGE.format(songs="\n".join(cards)))
     print(args.library / "index.html")

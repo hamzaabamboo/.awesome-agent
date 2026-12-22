@@ -52,3 +52,12 @@ def multimeasure_rests(path, minimum=2):
                 ET.SubElement(style, "multiple-rest").text = str(j - i)
             i = max(j, i + 1)
     tree.write(path, encoding="UTF-8", xml_declaration=True)
+
+
+def hide_only_part_name(path):
+    """A score with one staff needs no instrument name beside every line; the title already says whose part it is.
+    The name stays in the file for programs that import it."""
+    path = Path(path)
+    text = path.read_text()
+    if text.count("<score-part ") == 1:
+        path.write_text(re.sub(r"<part-(name|abbreviation)>", r'<part-\1 print-object="no">', text))

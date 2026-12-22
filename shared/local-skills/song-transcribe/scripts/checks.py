@@ -81,14 +81,6 @@ def wide_titles(names, title):
     return [name for name in names if width(f'{name} - "{title}"') > MAX_TITLE_WIDTH]
 
 
-def page_images(pdf_dir, pages_dir):
-    """One grey PNG per page of every PDF, for the curator to read."""
-    pages_dir.mkdir(parents=True, exist_ok=True)
-    for pdf in sorted(pdf_dir.glob("*.pdf")):
-        subprocess.run(["pdftoppm", "-r", "90", "-gray", "-png", str(pdf), str(pages_dir / pdf.stem)], check=True)
-    return len(list(pages_dir.glob("*.png")))
-
-
 def flags(second, timing):
     out = []
     if second is None:

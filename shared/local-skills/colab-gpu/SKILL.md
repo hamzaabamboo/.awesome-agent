@@ -9,9 +9,9 @@ Colab is the approved GPU route. The account holds a finite compute-unit (CU) ba
 
 ## When to use it
 
-- Never run neural-network inference or training (PyTorch, MPS, ONNX models of any size: ASR, separation, transcription, beat tracking) on this Mac. It has 16 GB RAM and a near-full disk, and a local model has crashed it before. Run it on Colab even when it looks small or fast locally. All data crunching goes there too, with no exceptions: audio analysis (librosa, pYIN, onsets), evaluation and comparison scripts, builds and rendering. The Mac only uploads inputs, downloads results and opens them.
+- Never run neural-network inference or training (PyTorch, MPS, ONNX models of any size: ASR, separation, transcription, beat tracking) on this Mac. It has 16 GB RAM and a near-full disk, and a local model has crashed it before. Run it on Colab even when it looks small or fast locally. All data crunching goes there too, with no exceptions: audio analysis (librosa, pYIN, onsets) and heavy evaluation scripts. Light work stays on the Mac and takes no runtime: drawing PDFs, packaging, web pages, small scripts over text or JSON. Slots are shared with other threads, so take one only for heavy work and stop it as soon as the results are down.
 
-- Work that needs no GPU (analysis, builds, rendering) runs on a CPU runtime: `colab new` without `--gpu`.
+- Heavy work that needs no GPU (audio analysis) runs on a CPU runtime: `colab new` without `--gpu`.
 - One runtime per task. Reuse a running session for the same task instead of creating another.
 - Accelerator: T4 by default. L4 or A100 only when T4 is measured too slow or out of memory for this job; state the measurement when choosing it.
 - Never run `colab pay`, buy compute units or change the subscription.
