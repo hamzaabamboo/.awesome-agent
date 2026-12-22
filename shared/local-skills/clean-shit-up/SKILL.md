@@ -1,6 +1,6 @@
 ---
 name: clean-shit-up
-description: Close out work and leave the machine clean. Saves what was learned, removes temp files, caches, leftover processes and finished worktrees, then hands over. Run it when a task that changed files or started something is finished, before the final reply, and whenever the user says "clean up", "clean shit up", "free up space", "clear cache", "remove temp files", "document everything" or "hand over", or the disk is nearly full.
+description: Close out work and leave the machine clean. Saves what was learned, removes temp files, caches, leftover processes and finished worktrees, then hands over. Use it whenever the user says "clean up", "clean shit up", "free up space", "clear cache", "remove temp files", "document everything" or "hand over", when the disk is nearly full, or from the hourly cleanup task. Not for the end of every task.
 ---
 
 # Clean Shit Up
@@ -11,12 +11,12 @@ Leave only the work and what the next person needs. **Save before you delete**: 
 
 | When | Steps |
 |---|---|
-| You finished a task and nobody asked for a cleanup | 1 to 6 for your own leftovers. In step 4, skip parts 4 to 6 unless less than 5 GiB is free |
+| The hourly cleanup task | 4 (parts 3 to 6) and 6, within the limits in its prompt |
 | The user asked for everything, or just named the skill | 1 to 6 |
 | The user asked for space, cache or temp files only | 1, 2 for your own temp files, 4, 6 |
 | The user asked for documentation or a handover only | 1, 2, 5, 6 |
 
-Work through the steps without asking again. In a run nobody asked for, skip any step with nothing to do and fold the result into your normal final reply in one or two lines. Merging, deploying, paid services and messages to people still need their own request.
+Work through the steps without asking again. Skip any step with nothing to do. Merging, deploying, paid services and messages to people still need their own request.
 
 A subagent only stops its own processes and removes its own temp files. The parent runs the skill.
 
@@ -69,7 +69,7 @@ Done when `git status` shows only changes you can name an owner for.
    ```
 
    A test repository you made for this task also needs `--throwaway-git PATH`, which discards its commits.
-3. **Worktrees.** These matter most: they pile up and each one holds a full copy of a project. In every run, remove the ones this task made. When the user asked for the cleanup, also go through the other repositories on the machine, one `--repo` at a time, including those under `~/.t3/worktrees`.
+3. **Worktrees.** These matter most: they pile up and each one holds a full copy of a project. Remove the ones this task made, then go through the other repositories on the machine, one `--repo` at a time, including those under `~/.t3/worktrees`.
 
    ```bash
    python3 -B <skill>/scripts/cleanup.py scan --only worktree --repo REPO
