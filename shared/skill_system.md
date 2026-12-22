@@ -16,17 +16,17 @@ Use `skills.sh` as the source of truth for non-local skills (`https://skills.sh/
 ## Every Skill Invocation
 
 - Before taking action from a skill, read its complete `SKILL.md` and every required linked instruction, reference, template, script, and asset from line 1 through EOF (maintain contiguous range coverage if paginated). Summaries, metadata, and prior familiarity never substitute.
-- **Every invoked skill is a full-read gate:** for multi-step or user-named tasks, update the canonical current-task record with a compact per-skill checklist (`1–EOF` coverage, required items, conditional branches, status, evidence) and reconcile every explicitly invoked skill against that checklist before completion. Skip `CURRENT_TASK.md` churn for trivial single-step lookups that edit nothing.
+- **Every invoked skill is a full-read gate:** determine total lines and maintain contiguous `1–EOF` coverage. For multi-step or user-named tasks, update the canonical current-task record with a compact per-skill checklist (`1–EOF` coverage, required items, conditional branches, status, evidence) and reconcile every explicitly invoked skill against that checklist before completion. Skip `CURRENT_TASK.md` churn for trivial single-step lookups that edit nothing. Keep raw chat transcripts, session identifiers, and private history out of project files.
 - A skill named by the user for the active task is an explicit execution obligation, overriding generic shortcuts. Report each named skill applied and any unmet gates (enforced by `shared/hooks/agent_gates.py`).
 - Re-read direct user messages in the current session when invoking reconciliation skills. `$what-did-i-say` is current-session-only and never authorizes prior-session or cross-project history reads. Do not inspect other sessions merely because a skill was invoked. Cross-session history reading requires an explicit user request or recovery skill. Keep that read inside the current project unless the user explicitly names a broader scope.
 - Project `AGENTS.md`, `CLAUDE.md`, documented workflow, and conventions govern inside that project; ask only when an explicit request truly conflicts with a project rule and cannot be resolved from current artifacts.
 
 ## Harness experiments
 
-Before changing steering, skill routing, or model defaults, define the requested task family, observed failure, baseline, and acceptance measure using the actual failed artifact or a faithful isolated replay.
+Before changing steering, skill routing, or model defaults, define the requested task family, observed failure, baseline, and acceptance measure using the actual failed artifact or a faithful isolated replay (a file-operation smoke test cannot establish design quality or browser reliability).
 
 - Freeze cases and scoring before execution. Keep independent task attempts separate from repeated grading of the same output; report both counts. Post-hoc checks do not count as held-out validation.
-- Record correctness, scope violations, runtime, tool calls, and provider input/cache/output usage separately (missing counters stay unknown). Promote only when comparable evidence improves the requested outcome without unacceptable regressions.
+- Record correctness, scope violations, runtime, tool calls, and provider input/cache/output usage separately (missing counters stay unknown; a cache hit is not a free token). Promote only when comparable evidence improves the requested outcome without unacceptable regressions.
 
 ## Skill Routing Map
 
