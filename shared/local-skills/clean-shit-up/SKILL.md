@@ -11,7 +11,7 @@ Leave only the work and what the next person needs. **Save before you delete**: 
 
 | When | Steps |
 |---|---|
-| You finished a task and nobody asked for a cleanup | 1 to 6 for your own leftovers. In step 4, skip parts 3 to 5 unless less than 5 GiB is free |
+| You finished a task and nobody asked for a cleanup | 1 to 6 for your own leftovers. In step 4, skip parts 4 to 6 unless less than 5 GiB is free |
 | The user asked for everything, or just named the skill | 1 to 6 |
 | The user asked for space, cache or temp files only | 1, 2 for your own temp files, 4, 6 |
 | The user asked for documentation or a handover only | 1, 2, 5, 6 |
@@ -62,21 +62,29 @@ Done when `git status` shows only changes you can name an owner for.
 ## 4. Clean
 
 1. **Processes.** Stop the servers, browser sessions, background commands, schedules and Colab runtimes you started. Leave everyone else's running.
-2. **Your own files.** `--mine` says this task made the path, `--looked` says you checked its contents in step 2. Most paths need both. Finished worktrees go here too.
+2. **Your own files.** `--mine` says this task made the path, `--looked` says you checked its contents in step 2. Most paths need both.
 
    ```bash
    python3 -B <skill>/scripts/cleanup.py clean --only named --mine PATH... --looked PATH... --yes
    ```
 
    A test repository you made for this task also needs `--throwaway-git PATH`, which discards its commits.
-3. **Old temp files and tool caches.** Run it once without `--yes`, read the plan, then run it with `--yes`.
+3. **Worktrees.** These matter most: they pile up and each one holds a full copy of a project. In every run, remove the ones this task made. When the user asked for the cleanup, also go through the other repositories on the machine, one `--repo` at a time, including those under `~/.t3/worktrees`.
+
+   ```bash
+   python3 -B <skill>/scripts/cleanup.py scan --only worktree --repo REPO
+   python3 -B <skill>/scripts/cleanup.py clean --only named --repo REPO --looked WORKTREE... --yes
+   ```
+
+   Remove a worktree when its work is merged or its branch is pushed, and no open thread or pull request still needs it. The script refuses uncommitted work and anything changed in the last 48 hours; add `--mine` for your own to skip the wait. The branch stays. Finish with `git -C REPO worktree prune`.
+4. **Old temp files and tool caches.** Run it once without `--yes`, read the plan, then run it with `--yes`.
 
    ```bash
    python3 -B <skill>/scripts/cleanup.py clean --only temp,cache --yes
    ```
 
    This removes only what is plainly junk. Everything else that has been idle for 48 hours lands under "Look inside first". Open those, largest first, and stop when what is left is under 10 MiB each. If an item is leftover output nobody needs, pass it to `--looked`, whoever made it. If it holds someone's work, leave it and say so.
-4. **App caches.** With no keyboard attached, Mole never asks for a password.
+5. **App caches.** With no keyboard attached, Mole never asks for a password.
 
    ```bash
    mo clean --dry-run </dev/null
@@ -84,7 +92,7 @@ Done when `git status` shows only changes you can name an owner for.
    ```
 
    Read all of the first command's output and `~/.config/mole/clean-list.txt` before the second. Skip the second if either lists anything beyond app caches, app logs, temp files and dangling Docker images.
-5. **Docker**, only if it is already running: `docker builder prune -f --filter until=48h`. Volumes and containers stay.
+6. **Docker**, only if it is already running: `docker builder prune -f --filter until=48h`. Volumes and containers stay.
 
 The script checks each item again right before deleting it, and keeps anything in use, recently changed or uncommitted, and commits that exist nowhere else. When it refuses a path, fix the reason or leave the item. If it stops because it cannot tell which files are in use, the Mac is overloaded; nothing was lost, so run it again later. Delete by hand only a single file that this task created outside temp, such as a stray note in the project's parent folder.
 
