@@ -14,7 +14,7 @@ Use the sources. Do not replace them with preference, memory, convention, or cre
 3. Inventory every reference supplied, named, linked, attached, or clearly designated as source of truth.
 4. Check each file or artifact size before reading it. For a file larger than 500 KB, use bounded sections or targeted extraction that still covers all relevant content; do not dump it wholesale.
 5. Open and read every reference completely. For archives, enumerate and read every contained file. For documentation, read every directly relevant linked page. For code, read the surrounding architecture, types, callers, and tests required to understand the referenced behavior.
-6. Inspect visual and runtime references directly with the appropriate viewer or headed surface. Metadata, filenames, OCR, DOM, logs, and descriptions do not substitute for looking at the artifact.
+6. Inspect visual and runtime references directly with the appropriate viewer or live surface. Metadata, filenames, OCR, DOM, logs, and descriptions do not substitute for looking at the artifact.
 
 No task work resumes until the full reference set has been read.
 

@@ -10,7 +10,7 @@ Inspect the pixels first. Treat the visible artifact as primary evidence for cla
 ## Execute Immediately
 
 1. Identify every visual artifact named, supplied, attached, generated, or currently rendered for the task.
-2. Open each artifact with the appropriate image, video, document-rendering, or headed-browser inspection tool.
+2. Open each artifact with the appropriate image, video, document-rendering, or browser inspection tool.
 3. Inspect the complete visible state at sufficient resolution. Zoom, paginate, scrub, or capture additional states when the relevant detail is not legible or not present in one frame.
 4. State the concrete visual observations that affect the task.
 5. Reconcile those observations against code, DOM, logs, tests, requirements, or prior assumptions.
@@ -26,7 +26,7 @@ Do not continue from filenames, alt text, attachment metadata, OCR alone, source
 - Distinguish observation from inference. Report only visible facts as observed.
 - If text or detail is unreadable, obtain a higher-resolution view or say exactly what remains unreadable.
 - If the artifact is stale or does not show the relevant state, capture or request the exact missing state. Never treat absence of visual evidence as a pass.
-- If runtime behavior is implicated, reproduce it in the real headed surface and inspect each material state directly.
+- If runtime behavior is implicated, reproduce it in the real surface and inspect each material state directly.
 - For comparisons, inspect source and current render at matching viewport, scale, state, and content before evaluating differences.
 - For video, inspect the complete relevant sequence, including the triggering action and final result.
 

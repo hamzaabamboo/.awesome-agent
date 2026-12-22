@@ -48,7 +48,7 @@ Single-context: read relevant root `CONTEXT.md` and `docs/adr/` when present. Se
 
 ## Interview testing
 
-- Current realtime claims require current-head evidence from the canonical headed browser and real provider/session path. Mocked provider integration suites, local media/API fixtures, rejected unauthenticated probes, and historical PR-body videos remain supporting or blocked evidence only.
+- Current realtime claims require current-head evidence from the project's canonical browser and real provider/session path. Mocked provider integration suites, local media/API fixtures, rejected unauthenticated probes, and historical PR-body videos remain supporting or blocked evidence only.
 - For interview E2E, use only a fresh isolated dev candidate created through the approved UI/harness when current authorization permits it. Do not reuse historical standby candidates and do not hit raw interview APIs as a substitute for driving the UI.
 
 ## Existing user game tab

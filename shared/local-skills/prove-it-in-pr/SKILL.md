@@ -38,7 +38,7 @@ For each matrix row:
 7. Mark the row passed only when the evidence shows the claimed result.
 8. Do not advance to the next row while the current row, capture, or account check is wrong.
 
-Use a headed browser for browser-visible flows. Unit tests, scripts, code inspection, API calls, console output, and logs are supporting evidence only.
+Use a real browser, headless by default, for browser-visible flows. Unit tests, scripts, code inspection, API calls, console output, and logs are supporting evidence only.
 
 Capture complete causal proof: before or initial state → action → result → persistence. A video that omits the result, a screenshot that hides the changed content, or a browser crash does not pass.
 

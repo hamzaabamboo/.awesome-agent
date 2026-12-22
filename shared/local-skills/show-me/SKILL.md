@@ -1,6 +1,6 @@
 ---
 name: show-me
-description: Keep work visible while it happens: headed browser, live preview, screenshots or files the user can open. Use for `$show-me`, "show me", "open it", "I want to see", "where are you at", or when the user objects that work is hidden.
+description: Keep work visible while it happens: screenshots, live preview, one browser window or files the user can open. Use for `$show-me`, "show me", "open it", "I want to see", "where are you at", or when the user objects that work is hidden.
 ---
 
 # Show Me
@@ -32,7 +32,7 @@ A material step changes direction, behavior, layout, data, runtime state, verifi
 Use the most direct surface for the claim:
 
 1. Existing live app or canonical runtime for user-visible behavior.
-2. Headed browser with hot reload for web implementation and testing.
+2. One visible browser window with hot reload for web implementation and testing.
 3. VS Code-visible source or artifact for code, prose, configuration, and structured data.
 4. Screenshot or video for a specific visual state or complete interaction flow.
 5. Rendered HTML mockup when the task is conceptual and no real UI exists yet.
@@ -40,16 +40,16 @@ Use the most direct surface for the claim:
 
 Prefer the real target over a mockup. A mockup demonstrates understanding, not completed behavior.
 
-## Headed Testing
+## Visible Testing
 
-- Run browser testing headed while this skill is active.
+- While this skill is active, open one visible browser window and keep that same window, in the same place, until the whole task is done. Navigate or reload inside it.
 - Reuse the project’s canonical browser session and harness.
 - Keep hot reload or the nearest live feedback path visible during UI changes.
 - Show the full causal path: initial state, user action, result, and persistence when relevant.
 - Show every requested state, variant, viewport, and error case. Do not use one screenshot as proof of exhaustive coverage.
 - Look at every screenshot, video, and rendered state yourself. Tiny, clipped, stale, irrelevant, blank, crashed, or result-less evidence fails.
 - Treat scripts, source inspection, console output, and automated tests as supporting evidence only.
-- If no headed equivalent exists, surface the live output and resulting artifact, and state the limitation.
+- If no visible equivalent exists, surface the live output and resulting artifact, and state the limitation.
 
 During browser testing, never click or navigate `mailto:`, `tel:`, or non-HTTP(S) links. Read the composed target only. Launch agent-browser or Chromium with `AGENT_BROWSER_ARGS="--use-mock-keychain,--password-store=basic,--mute-audio"`.
 
@@ -85,7 +85,7 @@ Visible does not mean verified. Verified but hidden does not satisfy this skill.
 
 - Working silently until the final response.
 - Reporting commands, counts, tests, code, or plans without an inspectable artifact.
-- Using headless browser testing when a headed path exists.
+- Closing and reopening, moving or raising the browser window during the task.
 - Showing a mockup after claiming the real implementation is complete.
 - Capturing a flow without its final result.
 - Showing stale, partial, irrelevant, or uninspected evidence.

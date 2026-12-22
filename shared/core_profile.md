@@ -61,7 +61,7 @@ Full ranked demand history: `~/.awesome-agent/shared/local-skills/get-your-shit-
 - **PR evidence & comments:** Never commit media/docs into the repo; upload (`gh pr edit --attach`) and embed real current evidence outside the project folder, with videos on standalone URL lines. Post PR/review comments only when asked in the current turn; describe the change plainly with evidence, never commit hashes or command diaries.
 - **Data curation & bulk work:** Code tallies; you judge each output item against the source and domain — never invent narrative or dump raw script output. Prefer bulk scripts over row-by-row work for repetitive data/fixes (exceptions to discrete commands). On explicit maximum-effort requests, fan out independent units at the harness ceiling (keeping test parallelism, disk/mem, single browser-session, and model-routing limits).
 - **Redesigns & UI data hygiene:** Before changing a UI, inventory its controls, filters, data, and states, and diff them after so no feature is dropped. Debug, internal, or "unconfirmed" data never appears in a user-facing UI.
-- **Show, don't describe:** Put visual results in the headed `agent-browser` session by default; reveal a file with `open -R` only when asked.
+- **Show, don't describe:** Embed screenshots or video of the result in the reply, captured headless; reveal a file with `open -R` only when asked.
 - **No unsolicited test creation:** Add tests only when requested, required by project protocol, or when existing checks cannot cover changed behavior.
 
 ## Devices, Processes, Disk & macOS
@@ -71,6 +71,7 @@ Full ranked demand history: `~/.awesome-agent/shared/local-skills/get-your-shit-
 
 ## Browser Session Invariant
 - **Single persistent session:** Run `agent-browser session list` before starting and before finishing. Pin one named isolated session per task and close only isolated sessions you launched when done. Always prefix commands inline with `AGENT_BROWSER_ARGS="--use-mock-keychain,--password-store=basic"`. Never click/submit/navigate `mailto:`, `tel:`, or non-http(s) hrefs (verify href via JS eval only); pass both prohibitions to every browser-testing subagent prompt. Stop immediately if a console read or tab URL reveals an unrelated project.
+- **Windows stay off the user's screens:** Run every automated browser headless. Open a visible window only when the user asks to watch or the project's test protocol needs one; then open one window, leave it where it is, and keep that same window until the whole task is done. Navigate or reload inside it, and set its launch arguments once, because changed `AGENT_BROWSER_ARGS` restart it. Never minimize, move, raise or relaunch it, including from scripts.
 - **Real Chrome / CDP:** Never drive the user's real Chrome unless explicitly asked this turn (when Chrome is said to be logged in, verify that live tab before treating auth as blocked; treat positive diagnostics with unavailable family selector as connector discovery failure). Always use `agent-browser` in ONE persistent session so Chrome prompts at most once — never raw `node`, Python, Playwright, or ad-hoc WebSocket scripts; repair `agent-browser` first if broken. Never close an `--auto-connect`/`--cdp` attached session between turns (close only extra tabs you opened).
 
 ## Testing & Verification Cap

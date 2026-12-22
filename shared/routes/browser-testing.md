@@ -16,9 +16,11 @@
 - **ARTIFACT ALIGNMENT:** Before saying done, verify the artifact the user will check next: PR body, task file, evidence folder, screenshots/video, branch, deploy/local URL, browser state, dirty files, and any tracker or handoff doc. If the repo has evidence, dogfood, screenshot, PR-body, task-plan, or UI-coverage verifier scripts, run them before claiming readiness.
 
 ## Realtime PR verification boundary
-- Current realtime claims require current-head evidence from the canonical headed browser and real provider/session path. Mocked provider integration suites, local media/API fixtures, rejected unauthenticated probes, and historical PR-body videos remain supporting or blocked evidence only.
+- Current realtime claims require current-head evidence from the project's canonical browser (one visible window when its protocol needs one, kept open for the whole task) and real provider/session path. Mocked provider integration suites, local media/API fixtures, rejected unauthenticated probes, and historical PR-body videos remain supporting or blocked evidence only.
 - For interview E2E, use only a fresh isolated dev candidate created through the approved UI/harness when current authorization permits it. Do not reuse historical standby candidates and do not hit raw interview APIs as a substitute for driving the UI.
 ## Browser Session Invariant
+
+- **Windows stay off the user's screens.** Headless is the default, and pages report `visible` there. A capture script reloads the page in the running session; it never closes and reopens the browser. `shared/hooks/browser_windows.py` blocks visible restarts, changed launch arguments and window moves in Claude sessions. Pass this rule into every browser-testing subagent prompt.
 
 - Use exactly one isolated `agent-browser` session for a task. Reuse that session for every browser action, tab, navigation, screenshot, and print operation. Never launch a second session or parallel browser. If the session is closed for device safety, stop browser work and continue only with file-based checks unless the user explicitly authorizes a new session.
 - If a task already has an existing user game tab and a one-tab invariant, never run `open-chrome-window.js`, `open ... --new-window`, or create a recovery tab when page attachment hangs. Reuse the existing selected/user tab or stop at the connector layer; never trade a stale handle for an unrequested blank window.
