@@ -1,6 +1,6 @@
 ---
 name: show-me
-description: Keep work visible while it happens: screenshots, live preview, one browser window or files the user can open. Use for `$show-me`, "show me", "open it", "I want to see", "where are you at", or when the user objects that work is hidden.
+description: Keep work visible while it happens, with screenshots, live preview, one browser window or files the user can open. Use for `$show-me`, "show me", "open it", "I want to see", "where are you at", or when the user objects that work is hidden.
 ---
 
 # Show Me
