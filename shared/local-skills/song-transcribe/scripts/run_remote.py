@@ -16,15 +16,27 @@ HF_TOKEN = Path.home() / ".cache" / "huggingface" / "token"
 ENV = dict(os.environ, DO_NOT_TRACK="1")
 
 
-def colab(*args, stdin=None, check=True):
-    result = subprocess.run([*COLAB, *args], input=stdin, capture_output=True, text=True, env=ENV, timeout=900)
+EXEC_LIMIT_S = 90
+
+
+def colab(*args, stdin=None, check=True, limit=900):
+    result = subprocess.run([*COLAB, *args], input=stdin, capture_output=True, text=True, env=ENV, timeout=limit)
     if check and result.returncode:
         raise SystemExit(f"colab {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
     return result.stdout
 
 
-def remote_python(session, code):
-    return colab("exec", "-s", session, stdin=code)
+def remote_python(session, code, attempts=3):
+    """Short remote code only; it may run twice, because a kernel that stops answering is restarted and asked again.
+    Detached jobs and uploaded files survive the restart."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return colab("exec", "-s", session, stdin=code, limit=EXEC_LIMIT_S)
+        except (subprocess.TimeoutExpired, SystemExit) as error:
+            if attempt == attempts:
+                raise SystemExit(f"runtime {session} does not answer after {attempts} tries: {error}")
+            print(f"[{time.strftime('%H:%M:%S')}] runtime not answering, restarting its kernel", flush=True)
+            colab("restart-kernel", "-s", session, check=False, limit=EXEC_LIMIT_S)
 
 
 def ledger(label):

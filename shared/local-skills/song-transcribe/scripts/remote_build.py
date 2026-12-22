@@ -2,6 +2,7 @@
 import argparse
 import json
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import time
@@ -82,35 +83,57 @@ def upload(session, local, remote, attempts=4):
 
 def launch(session, job, files):
     folders = sorted({str(Path(remote).parent) for _, remote in files})
-    remote_python(session, f"import shutil, os; shutil.rmtree('{BUILD}', ignore_errors=True); "
-                           f"[os.makedirs(d, exist_ok=True) for d in {folders!r}]")
-    for local, remote in files:
+    listing = remote_python(session, f"""
+import json, os, shutil, subprocess
+subprocess.run("pkill -f '{BUILD}/[r]un.sh'; pkill -f '[b]uild.py'", shell=True)
+for name in ("in", "skill", "out", "result"):
+    shutil.rmtree("{BUILD}/" + name, ignore_errors=True)
+for name in ("exit_code", "build.log", "run.sh"):
+    if os.path.exists("{BUILD}/" + name):
+        os.remove("{BUILD}/" + name)
+[os.makedirs(d, exist_ok=True) for d in {folders!r}]
+print("HAVE" + json.dumps({{r: os.path.getsize(r) for r in {[r for _, r in files]!r} if os.path.exists(r)}}))
+""")
+    have = json.loads(listing.split("HAVE", 1)[1].splitlines()[0])
+    waiting = [(f, r) for f, r in files if r.endswith(("edits.json", "skill.tar.gz")) or have.get(r) != f.stat().st_size]
+    print(f"uploading {len(waiting)} of {len(files)} files", flush=True)
+    for local, remote in waiting:
         upload(session, local, remote)
     script = f"cd {BUILD} && tar xzf in/skill.tar.gz && rm -r in\n{command(job)}\n"
     remote_python(session, f"""
-import subprocess
-open("{BUILD}/run.sh", "w").write({script!r})
-subprocess.Popen("nohup bash -c 'bash {BUILD}/run.sh > {BUILD}/build.log 2>&1; echo $? > {BUILD}/exit_code' &", shell=True)
+import os, subprocess
+if not os.path.exists("{BUILD}/run.sh"):
+    open("{BUILD}/run.sh", "w").write({script!r})
+    quiet = subprocess.DEVNULL
+    subprocess.Popen("bash {BUILD}/run.sh > {BUILD}/build.log 2>&1; echo $? > {BUILD}/exit_code", shell=True,
+                     stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True)
 print("launched")
 """)
+
+
+def remote_text(session, path):
+    """A small remote file, or None when it is missing. Read as a file transfer: that keeps working while the
+    runtime's kernel is busy or hung, and running code there does not."""
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / "file"
+        try:
+            colab("download", "-s", session, path, str(local), check=False, limit=60)
+        except subprocess.TimeoutExpired:
+            return None
+        return local.read_text() if local.exists() else None
 
 
 def wait(session, timeout_min, interval):
     deadline = time.time() + timeout_min * 60
     while time.time() < deadline:
-        out = remote_python(session, f"""
-import os
-done = os.path.exists("{BUILD}/exit_code")
-print("EXIT", open("{BUILD}/exit_code").read().strip() if done else "running")
-print(open("{BUILD}/build.log").read()[-1500:] if os.path.exists("{BUILD}/build.log") else "")
-""")
-        code = out.split("EXIT", 1)[1].split()[0] if "EXIT" in out else "running"
-        last = [l for l in out.splitlines() if l.startswith("== ")]
-        print(f"[{time.strftime('%H:%M:%S')}] {code} {last[-1] if last else ''}", flush=True)
-        if code != "running":
-            return code, out
+        code = (remote_text(session, f"{BUILD}/exit_code") or "").strip()
+        log = remote_text(session, f"{BUILD}/build.log") or ""
+        songs = [line for line in log.splitlines() if line.startswith("== ")]
+        print(f"[{time.strftime('%H:%M:%S')}] {code or 'running'} {songs[-1] if songs else ''}", flush=True)
+        if code:
+            return code, log[-3000:]
         time.sleep(interval)
-    raise SystemExit(f"remote build exceeded {timeout_min} min; session left running for inspection")
+    raise SystemExit(f"remote build exceeded {timeout_min} min; session left running, collect it later with --fetch")
 
 
 def keep_previous(final):
@@ -159,11 +182,13 @@ def main():
     parser.add_argument("--timeout-min", type=float, default=60)
     parser.add_argument("--interval", type=float, default=30)
     parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--fetch", action="store_true", help="collect the build already running or finished on the session")
     args = parser.parse_args()
     job = json.loads(args.job.read_text())
-    start(args.session, args.gpu)
-    with tempfile.TemporaryDirectory() as tmp:
-        launch(args.session, job, pack(job, Path(tmp)))
+    if not args.fetch:
+        start(args.session, args.gpu)
+        with tempfile.TemporaryDirectory() as tmp:
+            launch(args.session, job, pack(job, Path(tmp)))
     code, log = wait(args.session, args.timeout_min, args.interval)
     if code != "0":
         raise SystemExit(f"remote build failed (exit {code}):\n{log}")

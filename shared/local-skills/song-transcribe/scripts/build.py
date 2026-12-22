@@ -12,9 +12,11 @@ import audit
 import checks
 import curation
 import evidence
+import harmony
 import musicxml_fix
 import numpy as np
 import playable
+import repeats
 import scores
 import stem_sync
 import viewer
@@ -27,6 +29,7 @@ from sources import SheetSage, game_notes, muscriptor_midi, muscriptor_tracks, s
 from vocal_pitch import track_f0
 
 MIN_MELODY_MATCH = 0.85
+MIN_CLICK_SHARE = 0.85
 MSCORE = shutil.which("mscore") or "/Applications/MuseScore 4.app/Contents/MacOS/mscore"
 
 
@@ -62,6 +65,16 @@ def add_checks(rep, song, raw, bass_audio):
                                  float(song.grid.times[-1]), bass_audio)
     rep["melody_second_tracker"], rep["chord_timing"] = second, timing
     rep["flags"] += checks.flags(second, timing)
+
+
+def add_audio_chords(rep, song, audio):
+    """Beside each chord the melody does not support: how it fits the recording, and the chords that fit best."""
+    seconds = lambda beat: song.grid.seconds_at_beat(float(beat))
+    starts = [b for b, _ in song.chords] + [song.grid.measures[-1].end_beat]
+    spans = {float(b): (seconds(b), seconds(end), c) for (b, c), end in zip(song.chords, starts[1:])}
+    for row in rep["weak_chord_spans"]:
+        start, end, chord = spans[row["beat"]]
+        row["audio_fit"], row["audio_best"] = round(audio.score(chord, start, end), 2), audio.best(start, end)
 
 
 def sheetsage_drift(ss, sung, bass_audio):
@@ -136,12 +149,15 @@ def main():
     args = parser.parse_args()
 
     edits = load_edits(args.edits)
+    grid_edits = dict(edits.get("grid") or {})
+    bar_lengths = grid_edits.pop("bar_lengths", None)
     ss = SheetSage(args.raw / "out" / "sheetsage2")
     sung = game_notes(args.raw)
     mus = args.raw / "out" / "muscriptor"
     tracks = muscriptor_tracks(mus) if mus.exists() else []
     stems = args.raw / "out" / "stems"
-    drum_stem, bass_stem, vocals = (next(stems.glob(f"{name}.*"), None) for name in ("drums", "bass", "vocals"))
+    drum_stem, bass_stem, vocals, other_stem = (next(stems.glob(f"{name}.*"), None)
+                                                for name in ("drums", "bass", "vocals", "other"))
     drum_cues = DrumEvidence(drum_stem) if drum_stem else None
     bass_audio = stem_sync.BassStem(bass_stem) if bass_stem else None
     offset = stem_sync.transcription_offset(bass_notes(tracks), drum_hits(tracks), bass_audio, drum_cues)
@@ -152,18 +168,25 @@ def main():
     changes = [a for i, (a, _, c) in enumerate(chord_rows) if i == 0 or c.symbol != chord_rows[i - 1][2].symbol]
     duration = audio_duration(args.audio)
     clip = lambda rows: [r for r in rows if r[0] <= duration + 2]
-    candidates = [("sheetsage2", BeatGrid.from_rows(clip(sheetsage_rows(ss.root)), edits=edits.get("grid"),
+    candidates = [("sheetsage2", BeatGrid.from_rows(clip(sheetsage_rows(ss.root)), edits=grid_edits,
                                                     chord_times=changes))]
     if mus.exists():
         moved_beats = [(t + (offset or 0.0), *rest) for t, *rest in midi_rows(muscriptor_midi(mus))]
-        candidates.append(("muscriptor", BeatGrid.from_rows(clip(moved_beats), edits=edits.get("grid"),
+        candidates.append(("muscriptor", BeatGrid.from_rows(clip(moved_beats), edits=grid_edits,
                                                             chord_times=changes)))
-    tracked = beat_this_rows(args.raw)
+    tracked, click = beat_this_rows(args.raw), None
     if tracked and drum_cues:
         beats = [r[0] for r in BeatGrid.sanitize([(t, 0, 4, 4) for t in complete_beats(tracked[0], duration)])]
         rows = drum_cues.bar_rows(beats, tracked[1], break_cost=30.0)
-        candidates.append(("beat_this", BeatGrid.from_rows(rows, edits=edits.get("grid"), repair=False)))
+        candidates.append(("beat_this", BeatGrid.from_rows(rows, edits=grid_edits, repair=False)))
+        times, click_bpm, held = drum_cues.steady_click(beats, duration)
+        click = {"tempo": round(click_bpm, 2), "drums_on_it": round(held, 2)}
+        if held >= MIN_CLICK_SHARE:
+            rows = drum_cues.bar_rows(times, tracked[1], break_cost=30.0)
+            candidates.append(("click", BeatGrid.from_rows(rows, edits=grid_edits, repair=False)))
     grid, grid_choice = choose(candidates, drum_hits(tracks), args.known_bpm, drum_cues)
+    if bar_lengths:
+        grid = grid.with_bar_lengths(bar_lengths)
     f0 = track_f0(vocals, args.raw / "vocal_f0_v2.json") if vocals else None
     melody, retimed, snapped = (sung, None, None) if sung else (ss.melody("vocal"), None, None)
     if sung and f0:
@@ -175,6 +198,7 @@ def main():
                             moved(ss.melody("instrumental")), tracks, args.title, f0=f0, retimed=retimed)
     applied = curation.apply(song, args.edits)
     reassigned = playable.fit_to_instruments(song)
+    song.end_at_last_note()
     song.respell_chords()
 
     out = args.out
@@ -194,7 +218,7 @@ def main():
     (out / "evidence.md").write_text(evidence.markdown(evidence.bar_table(bars, args.raw, args.audio)))
     rep = audit.report(song, args.known_bpm)
     rep["applied_edits"] = applied
-    rep["beat_grid"] = {"chosen": grid.source, "candidates": grid_choice}
+    rep["beat_grid"] = {"chosen": grid.source, "candidates": grid_choice, "fixed_click": click}
     if drum_cues:
         windows = drum_cues.backbeat_windows([(t, p, 4, 4) for t, p in zip(grid.times, grid.beat_ids)])
         rep["beat_grid"]["backbeat_on_2_and_4"] = f"{sum(windows)}/{len(windows)} windows of 16 bars"
@@ -233,6 +257,11 @@ def main():
         rep["flags"].append(f"{name} has notes more than five ledger lines off its staff, first in bars "
                             f"{', '.join(str(b) for b in bars)}: give them to the right player")
     add_checks(rep, song, args.raw, bass_audio)
+    audio = harmony.HarmonyAudio(bass_audio, other_stem) if bass_audio and other_stem else None
+    rep["repeats"] = repeats.compare(song, audio)
+    rep["flags"] += repeats.flags(rep["repeats"])
+    if audio:
+        add_audio_chords(rep, song, audio)
 
     for name, path in written.items():
         musicxml_fix.fix(path)

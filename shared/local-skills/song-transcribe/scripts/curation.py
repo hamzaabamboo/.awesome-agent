@@ -30,6 +30,14 @@ def transpose_lead(song, op):
             e.pitches = [p + op["semitones"] for p in e.pitches]
 
 
+def _merged(chords):
+    merged = []
+    for b, chord in sorted(chords.items()):
+        if not merged or merged[-1][1].symbol != chord.symbol:
+            merged.append((b, chord))
+    return merged
+
+
 def set_chord(song, op):
     beat = _beat(song, op["bar"], op.get("beat", 1))
     chords = dict(song.chords)
@@ -37,11 +45,21 @@ def set_chord(song, op):
         chords.pop(beat, None)
     else:
         chords[beat] = Chord.parse(op["chord"])
-    merged = []
-    for b, chord in sorted(chords.items()):
-        if not merged or merged[-1][1].symbol != chord.symbol:
-            merged.append((b, chord))
-    song.chords = merged
+    song.chords = sorted(chords.items())
+
+
+def copy_chords(song, op):
+    """Write the chords of the passage starting at `source_bar` over from_bar..to_bar, for a repeat read wrongly."""
+    start, end = _span(song, op)
+    source = _beat(song, op["source_bar"])
+    sounding = [c for b, c in song.chords if b <= source]
+    copied = {start: sounding[-1]} if sounding else {}
+    copied.update({b - source + start: c for b, c in song.chords if source < b < source + end - start})
+    after = [c for b, c in song.chords if b <= end]
+    chords = {b: c for b, c in song.chords if not start <= b < end} | copied
+    if after:
+        chords.setdefault(end, after[-1])
+    song.chords = sorted(chords.items())
 
 
 def set_key(song, op):
@@ -121,7 +139,7 @@ def set_title(song, op):
     song.title = op["title"]
 
 
-OPS = {f.__name__: f for f in (transpose_lead, set_chord, set_key, set_section, clear_sections, rename_part, drop_part, merge_parts, move_part_notes,
+OPS = {f.__name__: f for f in (transpose_lead, set_chord, copy_chords, set_key, set_section, clear_sections, rename_part, drop_part, merge_parts, move_part_notes,
                                set_part_kind, transpose_part, delete_lead_notes, reorder_parts, set_title)}
 
 
@@ -132,4 +150,5 @@ def apply(song, path):
     for op in json.loads(Path(path).read_text()).get("ops", []):
         OPS[op["op"]](song, op)
         log.append(op)
+    song.chords = _merged(dict(song.chords))
     return log

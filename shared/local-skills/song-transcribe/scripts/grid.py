@@ -141,6 +141,26 @@ class BeatGrid:
         first_down = (first_down + downbeat_shift) % numerator
         return [(t, (i - first_down) % numerator + 1, numerator, denominator) for i, t in enumerate(times)]
 
+    def with_bar_lengths(self, lengths):
+        """Curation fix for a short or long bar in the wrong place: printed bar number -> beats. Later bars keep
+        their own lengths, so give two bars whose sum stays the same to leave the rest alone."""
+        first = 0 if self.measures[0].pickup else 1
+        beats = [int(lengths.get(str(m.index + first), m.beats)) for m in self.measures]
+        starts, total = [], 0
+        for n in beats:
+            starts.append((total, n))
+            total += n
+        period = float(np.median(np.diff(self.times)))
+        times = list(self.times[:total + 1])
+        while len(times) < total + 1:
+            times.append(times[-1] + period)
+        rows = [(float(times[s + k]), k + 1, n, self.denominators[0]) for s, n in starts for k in range(n)]
+        if self.measures[0].pickup:
+            rows = [(t, k + 2 if i < beats[0] else k, n, d) for i, (t, k, n, d) in enumerate(rows)]
+        fixed = BeatGrid(rows + [(float(times[total]), 1, self.numerators[-1], self.denominators[0])], self.division)
+        fixed.source = self.source
+        return fixed
+
     def _measures(self):
         downbeats = [i for i, b in enumerate(self.beat_ids) if b == 1]
         spans = []
@@ -223,7 +243,7 @@ def drum_fit(grid, onsets, tolerance=0.05):
     return float(np.mean(nearest < tolerance) * coverage)
 
 
-PREFERRED_GRID, PREFERENCE = "beat_this", 1.05
+PREFERRED_GRIDS, PREFERENCE = ("click", "beat_this"), 1.05
 
 
 def choose(candidates, onsets=None, known_bpm=None, drums=None):
@@ -231,7 +251,7 @@ def choose(candidates, onsets=None, known_bpm=None, drums=None):
 
     With a drum stem the measure is drum energy on the beats over energy between them, taken from the audio;
     otherwise transcribed kick/snare hits on the 8th grid (which shares any timing offset of its transcription).
-    Beat This! keeps near ties: its bar lines come from the drum audio, and a grid that flips between builds moves
+    The fixed click, then Beat This!, keeps near ties: its bar lines come from the drum audio, and a grid that flips between builds moves
     every bar number the curation edits refer to.
     """
     scored = []
@@ -243,7 +263,7 @@ def choose(candidates, onsets=None, known_bpm=None, drums=None):
         bpm_error = abs(grid.tempo / known_bpm - 1) if known_bpm else 0.0
         scored.append((fit - 2 * bpm_error, name, grid, round(fit, 3), round(bpm_error, 3)))
     best = max(scored, key=lambda x: x[0])
-    trusted = next((s for s in scored if s[1] == PREFERRED_GRID), None)
+    trusted = next((s for name in PREFERRED_GRIDS for s in scored if s[1] == name), None)
     if trusted and best[0] < PREFERENCE * trusted[0]:
         best = trusted
     best[2].source = best[1]

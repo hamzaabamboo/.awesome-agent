@@ -2,7 +2,7 @@
 
 Defects found in real songs, written so the same check works on any song. Open the case that `references/troubleshooting.md` points to. Numbers come from the `report.json` of each build.
 
-Songs: **A** しゅがぴゅあ (200 BPM, E and G major, 191 bars), **B** スターチス (176.5 BPM, D, B and C major, 146 bars), **C** What is my LIFE? (176 BPM published, F# major, 230 bars).
+Songs: **A** しゅがぴゅあ (200 BPM, E and G major, 188 bars), **B** スターチス (178 BPM, D, B and C major, 139 bars), **C** What is my LIFE? (176 BPM published, F# major, 218 bars).
 
 All three are J-pop at 176-200 BPM in 4/4. Ballads, swing, 6/8 and songs without drums are untested: the thresholds and the drum-based grid checks may not hold there, so check those pages against the evidence before trusting a clean report.
 
@@ -21,7 +21,7 @@ All three are J-pop at 176-200 BPM in 4/4. Ballads, swing, 6/8 and songs without
 - **Check:** `meters`, and whether each odd bar falls where the arrangement breaks or at a random place.
 - **Found:** the grid drifted, and a dropped beat hid the drift. With the drum-checked grid, B went from 181.8 to 176.5 BPM with no odd bars, and A kept one (bar 106).
 - **Fix:** replace the grid. Editing bars one by one hides the cause.
-- **Still open:** A bar 106 (3/4), C bars 98 (5/4) and 153 (3/4). Nobody has confirmed them by ear.
+- **Later:** C's two odd bars were tracking slips and are gone, and A's short bar was in the wrong place. See case 17.
 
 ## 3. The page looks clean and the melody is wrong
 
@@ -129,6 +129,29 @@ All three are J-pop at 176-200 BPM in 4/4. Ballads, swing, 6/8 and songs without
 - **First fix, incomplete:** moving the bars to the guitar left the bass notes under the guitar.
 - **Fix:** `move_part_notes` gives the riff to the guitar, and the instrument-range rule gives what a guitar cannot play to the bass.
 - **Lesson:** instrument labels are guesses. Ask of every bar whether the named player could play it, and check all parts, not only the lead sheet.
+
+## 17. A 5/4 bar and a 3/4 bar that cancel out
+
+- **Seen:** C had a 5/4 bar at 98 and a 3/4 bar at 153. B printed 176.5 BPM.
+- **Check:** bar starts against a constant tempo, now `beat_grid.fixed_click`.
+- **Found:** all three songs sit on a fixed click (200.0, 178.01, 175.99 BPM) in every 20 s window. The beat tracker had wandered up to 1.3 beats off it in C and come back, and the bar lines absorbed the slip as two odd bars. A does lose one beat, but the two choruses compared beat by beat put it at bar 102 (`F#7`), not at 106, the first bar of the chorus.
+- **Fix:** fit one tempo to the drum audio and use it when the drums hold to it. C is 4/4 throughout, B reads 178, and `bar_lengths` moved A's short bar. The first version placed the click 20 ms late in A and the melody gate fell 0.85 -> 0.82; taking the exact moment from the tracked beats restored it.
+- **Lesson:** studio pop is usually on a click. Odd bars that cancel out are a tracking slip. When a grid moves, recheck the melody gate, because 20 ms matters on 150 ms notes.
+
+## 18. The same chorus written two ways
+
+- **Seen:** B bar 80 had E where the other choruses had A#7. Choruses 2 and 3 of A and C were marked one or two bars early.
+- **Check:** `repeats.passages`.
+- **Found:** the model reads each pass on its own and never compares them. At bar 80 the recording fits A#7 at 0.58 and E at 0.23. Bars with the same chords in every pass: 0.75 / 0.76 / 0.87 (A / B / C).
+- **Fix:** `set_chord` from the reading the audio prefers, and section marks on the paired bars: 0.87 / 0.97 / 0.97. The rest of A is its second verse, which has a different bass line on purpose.
+- **Lesson:** a song checks itself. Compare repeats before judging a chord alone, and leave a difference that the audio supports.
+
+## 19. A chord disappears after an edit next to it
+
+- **Seen:** A bars 26 and 180 lost their E7 and F#7 after `set_chord` deleted the chord before them.
+- **Found:** equal neighbouring chords were merged after every op, so removing the chord between two E7s merged the second one away.
+- **Fix:** merge once, after the last op.
+- **Lesson:** after editing chords, compare the whole chart with the previous one, not only the edited bars.
 
 ## Add a case
 

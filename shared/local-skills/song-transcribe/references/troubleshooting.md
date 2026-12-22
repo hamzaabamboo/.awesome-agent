@@ -7,7 +7,9 @@ Find the symptom, run the check, then apply the fix. Work from the top: a wrong 
 | Tempo is half or double the published BPM | `tempo_bpm`, `beat_grid.candidates` | `"grid": {"beat_scale": 2}` or `0.5` | |
 | Everything is syncopated | `beat_contrast` of the chosen grid (below 1 = off-beats) | Rerun the `beats` and `stems` steps if either is missing; the build then picks the grid by drum audio | 1 |
 | Every phrase starts a beat late or early | Chorus entries and chord changes against beat 1; `backbeat_on_2_and_4` | `"grid": {"downbeat_shift": N}`. A 2-beat shift does not change the backbeat count, so use the chord changes | 1 |
-| Odd bars in a steady song | `meters` flag and where the bars fall | Fix the grid, not the bars. Keep a bar that sits at a real break, and report it | 2 |
+| Odd bars in a steady song | `meters` flag, `beat_grid.fixed_click`, `repeats.passages[].bar_lines_off` | Fix the grid, not the bars. If a bar really is short, the repeat shows which one: move it with `bar_lengths`. Report it | 2, 17 |
+| A chord vanished near an edit | The chart in `final.prev` against the new one | Set it again with `set_chord` | 19 |
+| Two choruses with different chords or bar lines | `repeats.passages` | `set_chord` or `copy_chords` from the bar named in `better`; section marks on the paired bars | 18 |
 | Section marks or keys a few bars off | Whether the grid changed since `edits.json` was written | Re-place the bar numbers | 11 |
 | Melody gate fails | `melody_source`, then `melody_vs_singing.worst_bars` and `melody_check.json` | Source is SheetSage2: run the `game` step. Otherwise fix the worst bars | 3, 4 |
 | A section is flagged by the second tracker | `melody_second_tracker.sections`, that section's rows in `melody_check.json` | Fix notes with a clear sung median (low `spread`). Report fast glides as unresolved | 8 |
@@ -25,4 +27,4 @@ Find the symptom, run the check, then apply the fix. Work from the top: a wrong 
 | SheetSage2 stops before the song ends | `sheetsage2_coverage_s` flag | Rerun the `sheetsage2` step | |
 | Title cut or blank | Title flag | Rebuild on a fresh runtime so the font installs | 12 |
 | A rebuild prints `WORSE` | Which measure, and what changed since `final.prev` | Keep it only with a reason you can state; report it either way | 5, 9 |
-| Colab upload, download or `exec` hangs | `colab-gpu` skill, Commands | Detach, send smaller files, retry | 13 |
+| Colab upload, download or `exec` hangs | `colab-gpu` skill, Commands | Remote calls stop after 90 s, restart the kernel and retry by themselves; uploads already there are kept. If a build outlives its command, collect it with `remote_build.py JOB --session S --fetch`. Otherwise send smaller files | 13 |

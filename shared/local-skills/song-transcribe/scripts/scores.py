@@ -105,6 +105,17 @@ class SongModel:
     def key_at(self, beat):
         return self.key_by_measure[self.grid.measure_at(beat).index]
 
+    def end_at_last_note(self):
+        """Drop the silent bars after the last note of any part, so every score and the chord chart end together."""
+        last = max((e.end for events in [self.lead, *(p["events"] for p in self.parts)] for e in events), default=None)
+        if last is None:
+            return
+        kept = [m for m in self.grid.measures if m.start_beat < last]
+        self.grid.measures = kept
+        self.chords = [(b, c) for b, c in self.chords if b < kept[-1].end_beat]
+        self.sections = [(i, label) for i, label in self.sections if i <= kept[-1].index]
+        self.key_by_measure = self.key_by_measure[:len(kept)]
+
     def respell_chords(self):
         self.chords = resolve_augmented(self.chords)
         self.chords = [(b, c.respelled(lambda pc, k=self.key_at(b), flat=c.quality not in LEADING_TONE_QUALITIES:

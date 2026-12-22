@@ -65,9 +65,9 @@ This builds every song in the job and replaces the library. Each `final/` gets `
 
 ### 4. Settle the grid
 
-Do curation items 1 and 2 below, then rebuild. Edits are stored by bar number, so every later edit depends on this one.
+Do curation items 1 and 2 below, then rebuild. Read `beat_grid.fixed_click` (tempo, and the share of 20 s windows where the drums sit on it) and `repeats.passages[].bar_lines_off`: a repeated passage that starts on another beat means a bar line is wrong between the two. Edits are stored by bar number, so every later edit depends on this one.
 
-**Done when** tempo matches the published BPM, the chosen grid's `beat_contrast` is above 1 and higher than the other candidates, and chorus entries land on beat 1.
+**Done when** tempo matches the published BPM, the chosen grid's `beat_contrast` is above 1 and within 5% of the best candidate (the fixed click is kept on a near tie), chorus entries land on beat 1, and no repeated passage has `bar_lines_off`, unless a real break explains it.
 
 ### 5. Curate
 
@@ -106,10 +106,10 @@ Read `report.json`, `chords.md` and `evidence.md`, then look at every image in `
 Check each item against the evidence, not against the model's confidence:
 
 1. **Tempo and feel.** `tempo_bpm` vs the published BPM. A ratio of 0.5 or 2 means half/double time: fix with `"grid": {"beat_scale": 2}` or `0.5`. MuScriptor writes its own tempo into its MIDI; agreement between the two is evidence.
-2. **Bar lines.** The song's hits (chorus entry, first vocal note of a phrase, chord changes) should land on beat 1. If every phrase starts one beat late, use `"grid": {"downbeat_shift": 1}`. If the meter itself is wrong (3/4 ballad, 6/8), use `"beats_per_bar"`.
+2. **Bar lines.** The song's hits (chorus entry, first vocal note of a phrase, chord changes) should land on beat 1. If every phrase starts one beat late, use `"grid": {"downbeat_shift": 1}`. If the meter itself is wrong (3/4 ballad, 6/8), use `"beats_per_bar"`. A short bar printed in the wrong place moves with `"bar_lengths": {"102": 3, "106": 4}`; keep the sum the same.
 3. **Key.** `melody_key_fit` below 0.85 or many `out_of_key_chords` means a wrong key or a modulation (J-pop often modulates up a semitone or whole tone for the last chorus): fix with `set_key` from the bar where it changes.
-4. **Sections.** SheetSage2 labels are often wrong. Name them the way the song is built: Intro, Verse (A-melo), Pre-Chorus (B-melo), Chorus (sabi), Interlude, Bridge, Last Chorus, Outro. Decide from `evidence.md` (per bar: chords, vocal activity share from pYIN, mix/drums/bass loudness in dB): the vocal enters where `vocal` rises from ~0, choruses are the loudest repeated blocks whose chord loop and melody recur, interludes have no vocal, and the last chorus is often modulated or doubled. Then use `set_section`.
-5. **Chords.** Look at the page first: symbols should stand over beat 1, or beats 1 and 3. Every `weak_chord_spans` entry is a bar where the melody does not support the chord. Decide from the bass part (`bass_root_agreement`: duration-weighted share on the chord's bass note and on chord tones, counting pushed changes up to a beat early), the piano reduction and the harmonic function in the key whether the chord or the melody is wrong. Chord timing flags mean the chords are early or late there, so check the drift before editing single chords. Fix a wrong chord, or a bar with more chord changes than the bass supports, with `set_chord`. Prefer the simpler common function (IV, V, vi, ii, iii, bVII, secondary dominants) when evidence is split.
+4. **Sections.** SheetSage2 labels are often wrong. Name them the way the song is built: Intro, Verse (A-melo), Pre-Chorus (B-melo), Chorus (sabi), Interlude, Bridge, Last Chorus, Outro. Decide from `evidence.md` (per bar: chords, vocal activity share from pYIN, mix/drums/bass loudness in dB): the vocal enters where `vocal` rises from ~0, choruses are the loudest repeated blocks whose chord loop and melody recur, interludes have no vocal, and the last chorus is often modulated or doubled. Put every repeat of a section on the bar where `repeats.passages` pairs it with the first one, so Chorus 2 starts where Chorus 1 does musically. Then use `set_section`.
+5. **Chords.** Start with `repeats.passages[].chords_differ`: the same passage read two ways, each reading scored on the recording in both places (`fit`). Where `better` names a bar, write its chord in the other one with `set_chord`, or a whole stretch with `copy_chords`. Where it is null, keep the reading most repeats share, or leave both. Then look at the page: symbols should stand over beat 1, or beats 1 and 3. Every `weak_chord_spans` entry is a bar where the melody does not support the chord. `audio_fit` and `audio_best` show how the printed chord and the best plain chords fit the bass and accompaniment stems: when the printed chord leads there, the melody note is a tension, so keep the chord. Otherwise decide from the bass part (`bass_root_agreement`: duration-weighted share on the chord's bass note and on chord tones, counting pushed changes up to a beat early), the piano reduction and the harmonic function in the key whether the chord or the melody is wrong. Chord timing flags mean the chords are early or late there, so check the drift before editing single chords. Fix a wrong chord, or a bar with more chord changes than the bass supports, with `set_chord`. Prefer the simpler common function (IV, V, vi, ii, iii, bVII, secondary dominants) when evidence is split.
 6. **Melody.** Range should suit the singer (`melody.lowest/highest`). Leaps over an octave are almost always octave errors: `transpose_lead` that span. Notes the voice does not sing (`unresolved_pitch_disagreements`) are candidates for `delete_lead_notes`. Start with `melody_vs_singing.worst_bars` and look those bars up in `melody_check.json` (sung median, spread and match per written note). `melody_second_tracker.sections` names the sections an independent tracker disagrees with.
 7. **Parts.** Every bar must be playable on the named instrument. The build gives notes below an instrument's range to the bass and flags parts far off their staff. Look for bars given to the wrong player, such as a guitar riff in "Strings" (`move_part_notes`). Drop parts that play in under 8% of bars or only add noise, merge doubled parts (`merge_parts`), give each a real name (`rename_part`: "Synth pad", "Electric guitar (clean)", "Strings"), order them score-style (`reorder_parts`: woodwinds, brass, keys, guitars, bass, drums, strings).
 8. **Read it.** Each page must be something a player could sight-read: no clusters of tied 16ths in accompaniment, no 16th rests or 16th ties inside sung phrases, triplets under a bracket, no bar of one repeated fill note, no clef thrash, chord symbols above the right beats, rehearsal marks at section starts, and the title printed in full (Japanese included).
@@ -127,7 +127,7 @@ You cannot hear the audio. Say so, and name what is unconfirmed by ear.
 
 ```json
 {
-  "grid": {"beat_scale": 1, "downbeat_shift": 0, "beats_per_bar": 4},
+  "grid": {"beat_scale": 1, "downbeat_shift": 0, "beats_per_bar": 4, "bar_lengths": {"102": 3, "106": 4}},
   "ops": [
     {"op": "set_title", "title": "しゅがぴゅあ"},
     {"op": "set_key", "from_bar": 61, "key": "E:major"},
@@ -136,6 +136,7 @@ You cannot hear the audio. Say so, and name what is unconfirmed by ear.
     {"op": "set_section", "bar": 5, "label": null},
     {"op": "set_chord", "bar": 12, "beat": 3, "chord": "A:min7"},
     {"op": "set_chord", "bar": 12, "beat": 4, "chord": "delete"},
+    {"op": "copy_chords", "from_bar": 80, "to_bar": 86, "source_bar": 40},
     {"op": "transpose_lead", "from_bar": 40, "to_bar": 44, "semitones": -12},
     {"op": "delete_lead_notes", "from_bar": 70, "to_bar": 70},
     {"op": "rename_part", "part": "synth lead", "name": "Synth lead"},
@@ -149,7 +150,7 @@ You cannot hear the audio. Say so, and name what is unconfirmed by ear.
 }
 ```
 
-Chord labels use Harte syntax: `root:quality[/bass]`, qualities `maj min dim aug 7 maj7 min7 dim7 hdim7 minmaj7 sus2 sus4 sus4(b7) maj6 min6`, bass as degree (`/3`, `/b7`) or note (`/E`). Bars are the printed bar numbers. Every applied op is listed in the report and the viewer's Curation report tab.
+Chord labels use Harte syntax: `root:quality[/bass]`, qualities `maj min dim aug 7 maj7 min7 dim7 hdim7 minmaj7 sus2 sus4 sus4(b7) maj6 min6`, bass as degree (`/3`, `/b7`) or note (`/E`). Bars are the printed bar numbers. Ops run in order; equal neighbouring chords are merged once, after the last op. Every applied op is listed in the report and the viewer's Curation report tab.
 
 ## Report to the user
 

@@ -8,6 +8,7 @@ METRICS = {
     "chord changes on beat 1": ("chord_change_beats", "1"),
     "bass on chord's bass note": ("bass_root_agreement", "on_bass_note"),
     "melody fits chord": ("chord_melody_fit",),
+    "repeats have same chords": ("repeats", "bars_with_same_chords"),
     "melody in key": ("melody_key_fit",),
 }
 

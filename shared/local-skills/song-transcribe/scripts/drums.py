@@ -28,6 +28,37 @@ class DrumEvidence:
         beats = np.asarray(beats)
         return float(self.at(self.both, beats[:-1]).mean() / self.at(self.both, (beats[:-1] + beats[1:]) / 2).mean())
 
+    def steady_click(self, beats, duration, window=20.0, tolerance=0.04):
+        """One constant tempo for the whole recording, fitted to the drum audio around the tracked beats. Returns its
+        beats, its tempo and the share of windows where the drums sit on it; a song recorded to a click is near 1.
+        The drums settle the tempo and which beat; the median tracked beat settles the exact moment."""
+        beats = np.asarray(beats)
+        far = min(128, len(beats) // 2)
+        rough = float(np.median((beats[far:] - beats[:-far]) / far))
+        near = max(1, round(0.03 * SR / HOP / 2))
+        smooth = np.convolve(self.both, np.ones(near) / near, "same")
+        read = lambda t: smooth[np.clip(np.round(t * SR / HOP).astype(int) - 1, 0, len(smooth) - 1)]
+
+        def contrast(period, phase, begin=0.0, end=duration):
+            t = np.arange(np.ceil((begin - phase) / period), (end - phase) / period) * period + phase
+            t = t[t + period / 2 < duration]
+            return float(read(t).mean() - read(t + period / 2).mean()) if t.size else 0.0
+
+        best = max((contrast(p, f), p, f) for p in np.linspace(0.99 * rough, 1.01 * rough, 401)
+                   for f in np.arange(0, p, 0.01))
+        _, period, phase = best
+        offsets = np.arange(-period / 2, period / 2, 0.01)
+        starts = np.arange(0, duration - window / 2, window)
+        loud = [self.both[int(s * SR / HOP):int((s + window) * SR / HOP)].mean() for s in starts]
+        held = [abs(offsets[int(np.argmax([contrast(period, phase + o, s, s + window) for o in offsets]))]) <= tolerance
+                for s, level in zip(starts, loud) if level > 0.3 * np.median(loud)]
+        gap = (beats - phase + period / 2) % period - period / 2
+        on_beat = gap[np.abs(gap) < 0.15 * period]
+        phase += float(np.median(on_beat)) if on_beat.size else 0.0
+        first = np.ceil((-period / 2 - phase) / period)
+        times = np.arange(first, np.ceil((duration - phase) / period) + 1) * period + phase
+        return times, 60 / period, float(np.mean(held)) if held else 0.0
+
     def bar_rows(self, beats, downbeats, meter=4, break_cost=6.0):
         """Viterbi bar positions: snare on the backbeats, kick and tracker downbeats on beat 1."""
         beats = np.asarray(beats)
