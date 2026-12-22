@@ -18,13 +18,13 @@ This repository is a **Centralized AI Agent Configuration Manager**. It aims to 
 -   `conductor/`: Tracks the progress of features and fixes via localized specifications and plans.
 
 ## Workflow for AI Agents
--   **Read Before Act:** Always verify the target agent's documentation (Gemini CLI vs Claude Code) before suggesting structural changes.
+-   **Read Before Act:** Always verify the target agent's documentation (Antigravity vs Claude Code) before suggesting structural changes.
 -   **Engine First:** If a new type of configuration is needed, update the `sync.sh` engine to handle it automatically.
 -   **Verification:** Use the `tests/` suite to verify transformation logic before running a full sync.
 -   **Safe Deployment:** Use `./meta/sync.sh --verbose --yes` to deploy changes. Use `-d/--dry-run` when testing risky changes.
 
 ## Global Guidelines
--   **No XML for Skills:** Both Gemini and Claude use Markdown with YAML frontmatter for skills.
+-   **No XML for Skills:** Both Antigravity and Claude use Markdown with YAML frontmatter for skills.
 -   **Directory-Based Skills:** Skills MUST be organized as `skills/<name>/SKILL.md`. The `sync.sh` handles this; source files in `shared/local-skills/` can remain flat.
 -   **Symlink Policy:** Generated prompts and local skill stores are repo-managed symlinks. Check targets before changing sync behavior.
 

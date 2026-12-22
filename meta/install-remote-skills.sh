@@ -8,7 +8,7 @@ SKILL_LOCK="${REMOTE_SKILLS_LOCK:-$HOME/.agents/.skill-lock.json}"
 DRY_RUN=false
 REINSTALL=false
 SKILLS_RUNNER=""
-read -r -a DEFAULT_AGENTS <<< "${REMOTE_SKILLS_AGENTS:-claude-code codex antigravity antigravity-cli gemini-cli github-copilot opencode zed}"
+read -r -a DEFAULT_AGENTS <<< "${REMOTE_SKILLS_AGENTS:-claude-code codex antigravity antigravity-cli github-copilot opencode zed}"
 
 while [[ "$#" -gt 0 ]]; do
     case "$1" in

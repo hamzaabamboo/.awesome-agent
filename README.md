@@ -1,6 +1,6 @@
 # .awesome-agent
 
-A repo-managed prompt and local-skill layer for Gemini CLI, Claude Code, Codex, and Hermes.
+A repo-managed prompt and local-skill layer for Claude Code, Codex, Antigravity, and Hermes.
 
 ## Core Model
 
@@ -14,7 +14,7 @@ A repo-managed prompt and local-skill layer for Gemini CLI, Claude Code, Codex, 
 ### `shared/`
 - `shared/core_profile.md`: Canonical persona and operating rules.
 - `shared/skill_system.md`: `skills.sh` usage policy.
-- `shared/AGENTS.md`: Generated unified prompt for Claude, Gemini, Codex, and Hermes. Not tracked: `meta/sync.sh` renders it per machine.
+- `shared/AGENTS.md`: Generated unified prompt for Claude, Codex, Antigravity, and Hermes. Not tracked: `meta/sync.sh` renders it per machine.
 - `shared/routes/`: Routing detail read on demand. `shared/machines/<hostname>.md`: rules for one machine; private ones go in `<hostname>.local.md`, which is ignored.
 - `shared/local-skills/`: Repo-local custom skills only.
 - `shared/remote-skills.txt`: Remote skill repos that should be installed via `skills.sh`.

@@ -22,7 +22,7 @@ while IFS= read -r entry; do
     if [ -n "$agent" ]; then
         expected="$expected -a $agent"
     else
-        expected="$expected -a claude-code codex antigravity antigravity-cli gemini-cli github-copilot opencode zed"
+        expected="$expected -a claude-code codex antigravity antigravity-cli github-copilot opencode zed"
     fi
     expected="$expected --yes --global"
     if [ -n "$skill" ]; then
@@ -55,7 +55,7 @@ for entry in 'vercel-labs/skills|find-skills' 'heygen-com/hyperframes'; do
         exit 1
     fi
 done
-if ! grep -Fxq "npx --yes skills@latest add backnotprop/pstack --skill sharpen -a claude-code codex antigravity antigravity-cli gemini-cli github-copilot opencode zed --yes --global --full-depth" <<<"$skip_output"; then
+if ! grep -Fxq "npx --yes skills@latest add backnotprop/pstack --skill sharpen -a claude-code codex antigravity antigravity-cli github-copilot opencode zed --yes --global --full-depth" <<<"$skip_output"; then
     echo "FAIL: missing entry was skipped"
     exit 1
 fi

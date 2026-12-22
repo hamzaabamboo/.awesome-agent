@@ -14,7 +14,7 @@ NODE_INSTALLS="${TOOLCHAIN_NODE_INSTALLS:-$HOME/.local/share/mise/installs/node}
 BUN_GLOBAL_PKG="${TOOLCHAIN_BUN_GLOBAL_DIR:-${BUN_INSTALL:-$HOME/.bun}/install/global}"
 read -r -a BREW_CASKS <<< "${TOOLCHAIN_BREW_CASKS:-claude-code claude-code@latest codex antigravity antigravity-cli}"
 read -r -a BREW_FORMULAE <<< "${TOOLCHAIN_BREW_FORMULAE:-opencode}"
-read -r -a MISE_TOOLS <<< "${TOOLCHAIN_MISE_TOOLS:-npm:@google/gemini-cli gh supabase uv yt-dlp deno}"
+read -r -a MISE_TOOLS <<< "${TOOLCHAIN_MISE_TOOLS:-gh supabase uv yt-dlp deno}"
 DRY_RUN=false
 
 while [[ "$#" -gt 0 ]]; do

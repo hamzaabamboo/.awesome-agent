@@ -39,16 +39,14 @@ if [[ "$output" != *"npx --yes skills@latest add "* ]]; then
     exit 1
 fi
 
-mkdir -p "$HOME_MOCK/.claude/commands" "$HOME_MOCK/.claude/rules" "$HOME_MOCK/.gemini/extensions/init-repo/commands"
+mkdir -p "$HOME_MOCK/.claude/commands" "$HOME_MOCK/.claude/rules"
 printf '%s\n' 'keep command' > "$HOME_MOCK/.claude/commands/keep.md"
 printf '%s\n' 'keep rule' > "$HOME_MOCK/.claude/rules/keep.md"
-printf '%s\n' 'keep gemini' > "$HOME_MOCK/.gemini/extensions/init-repo/commands/keep.toml"
 
 $SYNC_SCRIPT --skills-only --yes
 for file in \
     "$HOME_MOCK/.claude/commands/keep.md" \
-    "$HOME_MOCK/.claude/rules/keep.md" \
-    "$HOME_MOCK/.gemini/extensions/init-repo/commands/keep.toml"
+    "$HOME_MOCK/.claude/rules/keep.md"
 do
     if [ ! -f "$file" ]; then
         echo "FAIL: skills-only removed $file"

@@ -111,13 +111,6 @@ test_prompt_unification() {
         exit 1
     fi
 
-    if [ ! -f "$HOME_MOCK/.gemini/extensions/init-repo/commands/repo-setup.toml" ]; then
-        echo "FAIL: Gemini repo setup command was not generated"
-        exit 1
-    fi
-
-    assert_contains "$HOME_MOCK/.gemini/extensions/init-repo/commands/repo-setup.toml" 'description = "Agent command"'
-    assert_contains "$HOME_MOCK/.gemini/extensions/init-repo/commands/repo-setup.toml" "# Repo Setup"
     assert_contains "$AGENTS_FILE" "## GET-YOUR-SHIT-TOGETHER PROTOCOL"
     assert_contains "$AGENTS_FILE" "Inspect the actual source-of-truth artifact at full useful resolution"
     assert_contains "$AGENTS_FILE" "Distinguish the object, its boundary, and any text or annotation overlaid on it"

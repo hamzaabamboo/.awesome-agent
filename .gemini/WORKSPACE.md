@@ -19,7 +19,7 @@ This repository is a **Centralized AI Agent Configuration Manager**. It aims to 
 -   `conductor/`: Tracks the progress of features and fixes via localized specifications and plans.
 
 ## Workflow for AI Agents
--   **Read Before Act:** Always verify the target agent's documentation (Gemini CLI vs Claude Code) before suggesting structural changes.
+-   **Read Before Act:** Always verify the target agent's documentation (Antigravity vs Claude Code) before suggesting structural changes.
 -   **Engine First:** If a new type of configuration is needed, update the `sync.sh` engine to handle it automatically.
 -   **Verification:** Use the `tests/` suite to verify transformation logic before running a full sync.
 -   **Safe Deployment:** Use `./meta/sync.sh --verbose --yes` to deploy changes. Use `-d/--dry-run` when testing risky changes.

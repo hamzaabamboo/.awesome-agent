@@ -421,64 +421,6 @@ sync_claude_commands() {
     reset_dir "$claude_dir/commands"
 }
 
-sync_gemini_commands() {
-    local gemini_dir="$TARGET_ROOT/.gemini/extensions/init-repo/commands"
-    local extension_dir="$TARGET_ROOT/.gemini/extensions/init-repo"
-    local extension_file="$extension_dir/gemini-extension.json"
-    reset_dir "$gemini_dir"
-
-    if [ "$DRY_RUN" = true ]; then
-        log "[dry-run] generate $extension_file"
-    else
-        cat > "$extension_file" <<'JSON'
-{
-  "name": "init-repo",
-  "description": "Repo setup commands managed by .awesome-agent.",
-  "version": "1.0.0"
-}
-JSON
-    fi
-
-    if [ ! -d "$PROJECT_ROOT/shared/commands" ]; then
-        return 0
-    fi
-
-    find "$PROJECT_ROOT/shared/commands" -maxdepth 1 -type f -name '*.md' | sort | while read -r cmd_path; do
-        local cmd_name
-        cmd_name="$(basename "${cmd_path%.md}")"
-        if [ "$DRY_RUN" = true ]; then
-            log "[dry-run] generate $gemini_dir/$cmd_name.toml"
-            continue
-        fi
-
-        python3 - "$cmd_path" "$gemini_dir/$cmd_name.toml" <<'PY'
-import json
-import pathlib
-import re
-import sys
-
-source = pathlib.Path(sys.argv[1])
-target = pathlib.Path(sys.argv[2])
-raw = source.read_text()
-description = "Agent command"
-match = re.search(r'^description:\s*(.*)$', raw, re.MULTILINE)
-if match:
-    description = match.group(1).strip()
-content = raw
-if raw.startswith('---'):
-    parts = raw.split('---', 2)
-    if len(parts) == 3:
-        content = parts[2].strip()
-target.write_text(
-    f'description = {json.dumps(description)}\n'
-    'prompt = """\n'
-    + content +
-    '\n"""\n'
-)
-PY
-    done
-}
-
 sync_wrappers() {
     local source_dir="$PROJECT_ROOT/shared/wrappers"
     local target_dir="$TARGET_ROOT/.local/bin"
@@ -583,7 +525,6 @@ link_path "$AGENTS_MD" "$TARGET_ROOT/.gemini/GEMINI.md"
 
 if [ "$SKILLS_ONLY" = false ]; then
     sync_claude_commands
-    sync_gemini_commands
 fi
 # sync_wrappers
 # sync_launch_agents
