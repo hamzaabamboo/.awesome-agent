@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find and remove temp files, tool caches and finished worktrees that pass every safety gate."""
+"""Find and remove what this session left behind, after every safety gate passes."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -62,6 +62,7 @@ class Claims:
     mine: set
     looked: set
     throwaway: set
+    whole_mac: bool = False
 
     @property
     def named(self):
@@ -137,6 +138,8 @@ def judge(item, open_files, claims, repo):
         return item
     if holder:
         item.reason = f"in use by {holder}"
+    elif named and not mine and not claims.whole_mac:
+        item.reason = "not marked --mine; this session removes only what it made"
     elif not mine and (item.session or current_session() and current_session() in item.path.parts):
         item.reason = "this session's folder"
     elif not mine and idle < item.idle_needed:
@@ -184,6 +187,10 @@ def temp_items():
                 yield from (Item("temp", p, TEMP_IDLE) for p in sessions or [project])
             if not projects:
                 yield Item("temp", child, TEMP_IDLE)
+
+
+def session_items():
+    return (item for item in temp_items() if current_session() and current_session() in item.path.parts)
 
 
 def installing(name, pattern):
@@ -235,7 +242,8 @@ def named_item(path, repo, claims):
 
 def collect(repo, only, claims):
     deadline = time.time() + SCAN_SECONDS
-    sources = {"cache": cache_items, "worktree": lambda: worktree_items(repo, claims), "temp": temp_items}
+    sources = {"cache": cache_items, "worktree": lambda: worktree_items(repo, claims), "temp": temp_items,
+               "session": session_items}
     items = {path: named_item(path, repo, claims) for path in sorted(claims.named)}
     for kind in (k for k in sources if k in only):
         for item in sources[kind]():
@@ -324,22 +332,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["scan", "clean"])
     parser.add_argument("--repo", default=".", help="repository whose worktrees and ignored files are in scope")
-    parser.add_argument("--only", default="temp,cache,worktree", help="comma list, or 'named' for just the given paths")
+    parser.add_argument("--only", default="session,worktree",
+                        help="comma list of session and worktree, or 'named' for just the given paths")
     for flag, text in (("--mine", "made in this task: waives the idle time"),
                        ("--looked", "contents checked and saved: waives the content check"),
                        ("--throwaway-git", "repositories inside are disposable, unpushed commits included")):
         parser.add_argument(flag, nargs="*", action="extend", default=[], metavar="PATH", help=text)
+    parser.add_argument("--whole-mac", action="store_true",
+                        help="allow temp, cache and other sessions' paths; only when the user asked to clean the whole Mac")
     parser.add_argument("--yes", action="store_true", help="delete; without it clean only prints the plan")
     parser.add_argument("--json", action="store_true", help="list every item found by scan")
     args = parser.parse_args()
     only = [k for k in args.only.split(",") if k != "named"]
-    if set(only) - {"temp", "cache", "worktree"}:
-        parser.error("--only takes temp, cache, worktree or named")
+    if set(only) - {"temp", "cache", "worktree", "session"}:
+        parser.error("--only takes session, worktree, named, and with --whole-mac temp and cache")
+    if {"temp", "cache"} & set(only) and not args.whole_mac:
+        parser.error("temp and cache belong to every session on this Mac; they need --whole-mac")
     if args.json and args.action == "clean":
         parser.error("--json works with scan only")
     top = git(Path(args.repo).resolve(), "rev-parse", "--show-toplevel").stdout.strip()
     repo = real(top) if top else None
-    claims = Claims(*({real(p) for p in paths} for paths in (args.mine, args.looked, args.throwaway_git)))
+    claims = Claims(*({real(p) for p in paths} for paths in (args.mine, args.looked, args.throwaway_git)), args.whole_mac)
     try:
         items, open_files = collect(repo, only, claims)
     except RuntimeError as error:

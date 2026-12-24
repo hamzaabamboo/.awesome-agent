@@ -1,9 +1,11 @@
 ---
 name: clean-shit-up
-description: Close out work and leave the machine clean. Saves what was learned, removes temp files, caches, leftover processes and finished worktrees, then hands over. Use it whenever the user says "clean up", "clean shit up", "free up space", "clear cache", "remove temp files", "document everything" or "hand over". Runs only when the user asks.
+description: Close out this session's own work. Saves what was learned, removes the temp files, processes and worktrees this session made, then hands over. Never touches other sessions, other projects or shared caches. Use it whenever the user says "clean up", "clean shit up", "free up space", "clear cache", "remove temp files", "document everything" or "hand over". Runs only when the user asks.
 ---
 
 # Clean Shit Up
+
+**Only your own mess.** Clean what this session made, in the project it worked on. Other projects, other sessions' files and worktrees, shared caches (npm, bun, uv, pip, TypeScript, Xcode, Docker) and app caches are out of scope: do not scan, prune, move or delete them, even when they look like junk or the disk is full. "Clean harder" means more of your own things, never someone else's.
 
 Leave only the work and what the next person needs. **Save before you delete**: a temp folder often holds the only copy of a result.
 
@@ -12,7 +14,7 @@ Leave only the work and what the next person needs. **Save before you delete**: 
 | When | Steps |
 |---|---|
 | The user asked for everything, or just named the skill | 1 to 6 |
-| The user asked for space, cache or temp files only | 1, 2 for your own temp files, 4, 6 |
+| The user asked for space or temp files only | 1, 2 for your own temp files, 4, 6 |
 | The user asked for documentation or a handover only | 1, 2, 5, 6 |
 
 Work through the steps without asking again. Skip any step with nothing to do. Merging, deploying, paid services and messages to people still need their own request.
@@ -28,6 +30,8 @@ python3 -B <skill>/scripts/cleanup.py scan
 git status -sb --ignored; git worktree list; git stash list
 agent-browser session list
 ```
+
+The scan lists only this session's temp folder and this project's worktrees. Worktrees that other sessions made stay in the list as information.
 
 Also read the project's current-task record (`conductor/CURRENT_TASK.md` unless the project names another).
 
@@ -68,35 +72,19 @@ Done when `git status` shows only changes you can name an owner for.
    ```
 
    A test repository you made for this task also needs `--throwaway-git PATH`, which discards its commits.
-3. **Worktrees.** These matter most: they pile up and each one holds a full copy of a project. Remove the ones this task made, then go through the other repositories on the machine, one `--repo` at a time, including those under `~/.t3/worktrees`.
+3. **Your own worktrees.** Remove one this session made when its work is merged or its branch is pushed, and no open thread or pull request still needs it. The branch stays.
 
    ```bash
-   python3 -B <skill>/scripts/cleanup.py scan --only worktree --repo REPO
-   python3 -B <skill>/scripts/cleanup.py clean --only named --repo REPO --looked WORKTREE... --yes
+   python3 -B <skill>/scripts/cleanup.py clean --only named --mine WORKTREE --looked WORKTREE --yes
    ```
 
-   Remove a worktree when its work is merged or its branch is pushed, and no open thread or pull request still needs it. The script refuses uncommitted work and anything changed in the last 48 hours; add `--mine` for your own to skip the wait. The branch stays. Finish with `git -C REPO worktree prune`.
-4. **Old temp files and tool caches.** Run it once without `--yes`, read the plan, then run it with `--yes`.
-
-   ```bash
-   python3 -B <skill>/scripts/cleanup.py clean --only temp,cache --yes
-   ```
-
-   This removes only what is plainly junk. Everything else that has been idle for 48 hours lands under "Look inside first". Open those, largest first, and stop when what is left is under 10 MiB each. If an item is leftover output nobody needs, pass it to `--looked`, whoever made it. If it holds someone's work, leave it and say so.
-5. **App caches.** With no keyboard attached, Mole never asks for a password.
-
-   ```bash
-   mo clean --dry-run </dev/null
-   mo clean </dev/null
-   ```
-
-   Read all of the first command's output and `~/.config/mole/clean-list.txt` before the second. Skip the second if either lists anything beyond app caches, app logs, temp files and dangling Docker images.
-6. **Docker**, only if it is already running: `docker builder prune -f --filter until=48h`. Volumes and containers stay.
+The script refuses every path that is not marked `--mine`. Mark a path only when you can point to the command in this session that made it. `--whole-mac` lifts the limit. Use it only when the user asks in this request to clean the whole Mac; naming this skill is not that request.
 
 The script checks each item again right before deleting it, and keeps anything in use, recently changed or uncommitted, and commits that exist nowhere else. When it refuses a path, fix the reason or leave the item. If it stops because it cannot tell which files are in use, the Mac is overloaded; nothing was lost, so run it again later. Delete by hand only a single file that this task created outside temp, such as a stray note in the project's parent folder.
 
 ### What stays
 
+- Everything this session did not make, including stray files other sessions left in this project. Name them in the handover.
 - Chat histories, app databases, Downloads, photos, audio, video, models, datasets, backups, finished builds and test evidence.
 - Credentials, and logs or test output that belong to a project.
 - `node_modules` and `.venv` in any project changed in the last 3 days or open in another thread. Removing them breaks that project until it reinstalls.
@@ -128,4 +116,4 @@ Run the scan, `git status -sb` and `agent-browser session list` again. Report in
 - Git: <branch, pushed or not, changes that are not mine>
 ```
 
-X is the sum of the "Removed" lines the script and Mole print. Y is what `df` says now. They will not add up, because other programs keep writing and macOS shares blocks between copied files. If space is still under 5 GiB, name the largest things that stayed and what is filling the disk.
+X is the sum of the "Removed" lines the script prints. Y is what `df` says now. They will not add up, because other programs keep writing and macOS shares blocks between copied files. If space is still under 5 GiB, say so; freeing more is a separate request.

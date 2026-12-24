@@ -42,8 +42,8 @@ class CleanupTest(unittest.TestCase):
         path.write_text(text)
         return path
 
-    def clean(self, *args, only="temp", days=5, yes=True):
-        argv = ["cleanup.py", "clean", "--repo", str(self.repo), "--only", only, *(["--yes"] if yes else []), *map(str, args)]
+    def clean(self, *args, only="temp", days=5, yes=True, whole_mac=True):
+        argv = ["cleanup.py", "clean", *(["--whole-mac"] if whole_mac else []), "--repo", str(self.repo), "--only", only, *(["--yes"] if yes else []), *map(str, args)]
         output = io.StringIO()
         with patch.object(sys, "argv", argv), patch.object(CLEANUP.time, "time", lambda: NOW() + days * DAY), \
                 contextlib.redirect_stdout(output):
@@ -94,6 +94,22 @@ class CleanupTest(unittest.TestCase):
         self.assertTrue(notes.exists())
         code, output = self.clean("--mine", notes.parent, "--looked", self.temp / "x", "--looked", notes.parent, days=0)
         self.assertFalse(notes.exists(), output)
+
+    def test_only_this_sessions_things_without_whole_mac(self):
+        mine = self.make(self.temp / "claude-502/-repo/abc-123/scratchpad/a.tmp")
+        other = self.make(self.temp / "claude-502/-repo/def-456/scratchpad/a.tmp")
+        with patch.dict(os.environ, CLAUDE_CODE_SESSION_ID="abc-123"):
+            for only in ("temp", "cache"):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    self.clean(only=only, whole_mac=False)
+            output = self.clean(only="session,worktree", whole_mac=False)[1]
+            self.assertIn("abc-123", output)
+            self.assertNotIn("def-456", output)
+            code, output = self.clean("--looked", other, only="named", whole_mac=False)
+            self.assertEqual(code, 1)
+            self.assertIn("not marked --mine", output)
+            self.clean("--mine", mine, "--looked", mine, only="named", whole_mac=False)
+        self.assertEqual([mine.exists(), other.exists()], [False, True])
 
     def test_open_files_and_live_sockets_stay(self):
         for name in ("open.tmp", "資料.tmp"):

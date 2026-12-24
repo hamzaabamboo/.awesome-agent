@@ -1,4 +1,4 @@
 interface:
   display_name: "Clean Shit Up"
-  short_description: "Save lessons, clear junk, hand over"
-  default_prompt: "Use $clean-shit-up to save what was learned, clear temp files and caches, and hand over."
+  short_description: "Save lessons, clear own junk, hand over"
+  default_prompt: "Use $clean-shit-up to save what was learned, clear this session's own temp files, and hand over."
