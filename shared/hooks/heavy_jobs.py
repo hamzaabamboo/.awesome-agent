@@ -24,15 +24,20 @@ MANAGERS = {"npm", "pnpm", "yarn", "bun"}
 ALWAYS = {"tsc", "vue-tsc", "tsgo", "vitest", "jest", "xcodebuild"}
 WITH_VERB = {
     "vite": {"build"}, "vike": {"build"}, "vp": {"build", "test", "check"}, "next": {"build"}, "nuxt": {"build"},
-    "astro": {"build", "check"}, "ng": {"build", "test"}, "nx": {"build", "test", "run-many"}, "playwright": {"test"},
-    "turbo": {"build", "test", "run"}, "cargo": {"build", "test", "check", "clippy"}, "webpack": {"build"},
+    "astro": {"build", "check"}, "ng": {"build", "test"}, "playwright": {"test"},
+    "cargo": {"build", "test", "check", "clippy"}, "webpack": {"build"},
 }
 SCRIPT = re.compile(r"(?:build|test|tests|typecheck|type-check|types|tsc|vitest|jest|e2e)(?::(?!watch|ui|dev)[\w:-]+)?$")
 LIGHT = {
     "--version", "-version", "-v", "--help", "-h", "--watch", "-w", "--watchAll", "--ui", "--init", "--showConfig", "--list",
     "--listTests", "-list", "-showsdks",
 }
-WITH_VALUE = {"-C", "--dir", "--prefix", "--filter", "-F", "--cwd", "-w", "--workspace", "-p", "--package", "-r", "--require", "--import"}
+TASK_RUNNERS = {"turbo", "nx"}
+TARGETS = re.compile(r"(?:-t|--targets?)=(.+)")
+RUNNER_VALUES = {"-p", "--package", "-r", "--require", "--import"}
+MANAGER_VALUES = {"-C", "--dir", "--prefix", "--filter", "-F", "--cwd", "-w", "--workspace"}
+TOOL_VALUES = {"-c", "--config", "-m", "--mode"}
+TASK_VALUES = {"--filter", "-F", "-p", "--projects", "--project", "-c", "--configuration", "--exclude", "--parallel", "--base", "--head"}
 
 REASON = (
     "Builds, type checks and test suites run one at a time on this Mac, across all sessions: side by side they fill its "
@@ -95,9 +100,25 @@ def strip_prefixes(words):
     return words
 
 
-def skip_options(words):
+def skip_options(words, with_value=frozenset()):
     while words and words[0].startswith("-"):
-        words = words[2 if words[0] in WITH_VALUE else 1:]
+        words = words[2 if words[0] in with_value else 1:]
+    return words
+
+
+def tasks(words):
+    words = words[:words.index("--")] if "--" in words else words
+    while words := skip_options_until_target(words):
+        named = TARGETS.fullmatch(words[0])
+        for task in (named[1] if named else words[0]).split(","):
+            yield task
+            yield from task.split(":")[1:2]
+        words = words[1:]
+
+
+def skip_options_until_target(words):
+    while words and words[0].startswith("-") and not TARGETS.fullmatch(words[0]):
+        words = words[2 if words[0] in TASK_VALUES else 1:]
     return words
 
 
@@ -115,18 +136,22 @@ def is_heavy(words):
         return False
     name, rest = re.sub(r"\.(?:js|mjs|cjs)$", "", os.path.basename(words[0])), words[1:]
     if name in RUNNERS:
-        rest = skip_options(rest)
+        rest = skip_options(rest, RUNNER_VALUES)
         return bool(rest) and os.path.basename(rest[0]) not in RUNNERS and is_heavy(rest)
     if is_light(name, rest):
         return False
+    if name in TASK_RUNNERS:
+        return any(map(SCRIPT.match, tasks(rest)))
     if name in MANAGERS:
-        rest = skip_options(rest)
+        values = MANAGER_VALUES - {"-w"} if name == "pnpm" else MANAGER_VALUES
+        rest = skip_options(rest, values)
         if rest and rest[0] in {"exec", "dlx", "x"}:
-            return is_heavy(skip_options(rest[1:]))
+            return is_heavy(skip_options(rest[1:], RUNNER_VALUES))
         if rest and rest[0] in {"run", "run-script"}:
-            rest = skip_options(rest[1:])
+            rest = skip_options(rest[1:], values)
         return bool(rest) and (bool(SCRIPT.match(rest[0])) or is_heavy(rest))
-    return name in ALWAYS or bool(WITH_VERB.get(name, set()) & set(rest[:3]))
+    verb = skip_options(rest, TOOL_VALUES)[:1]
+    return name in ALWAYS or bool(WITH_VERB.get(name, set()) & set(verb))
 
 
 def written_scripts(command):
