@@ -116,6 +116,20 @@ class WorkTicksTest(unittest.TestCase):
             self.assertEqual(status, expected)
             self.assertEqual(json.loads(stream.getvalue())["allow"], expected == 0)
 
+    def test_gate_exit_code_wakes_only_in_work_hours_or_on_a_defect(self):
+        path, policy = Path(self.temp.name) / "calendar.json", Path(self.temp.name) / "policy.json"
+        policy.write_text(json.dumps({**self.policy, "clocked_off": str(self.marker)}))
+        good = json.dumps(self.calendar)
+        for at, contents, name, expected in [("2026-12-17T12:00", good, "Conductor", 0), ("2026-12-17T19:45", good, "Conductor", 1),
+                                             ("2026-12-17T19:45", good, "Operations", 0), ("2026-12-19T12:00", good, "Conductor", 1),
+                                             ("2026-12-19T12:00", "broken", "Conductor", 0), ("2026-12-19T12:00", good, "Unknown", 0)]:
+            path.write_text(contents)
+            with self.subTest(at=at, name=name, contents=contents[:6]), patch.object(GATE, "CALENDAR", path), \
+                    patch.object(GATE, "POLICY", policy), patch.object(GATE, "datetime") as clock, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                clock.now.return_value = datetime.fromisoformat(at + ":00+09:00")
+                self.assertEqual(GATE.main(["--gate", name]), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

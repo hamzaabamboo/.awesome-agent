@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Whether a work timer may run now: work hours, weekends, Japanese holidays and the clocked-off marker.
+
+--gate NAME   for the "Gate script" field of a T3 scheduled task: exit 0 starts the run, 1 skips it without waking the agent.
+              A broken policy or calendar also exits 0, so the agent wakes and reports it.
+--task-id ... prints the decision as JSON for an agent that is already awake.
+"""
 import argparse
 from datetime import date, datetime
 import hashlib
@@ -57,20 +63,27 @@ def check(policy, calendar, task_id, project_id, environment_id, now, marker):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--task-id", required=True)
-    parser.add_argument("--project-id", required=True)
-    parser.add_argument("--environment-id", required=True)
+    parser.add_argument("--gate", metavar="NAME")
+    parser.add_argument("--task-id")
+    parser.add_argument("--project-id")
+    parser.add_argument("--environment-id")
     args = parser.parse_args(argv)
+    if not args.gate and not (args.task_id and args.project_id and args.environment_id):
+        parser.error("give --gate, or --task-id, --project-id and --environment-id")
     try:
         policy = json.loads(POLICY.read_text())
         calendar = json.loads(CALENDAR.read_text())
-        result = check(policy, calendar, args.task_id, args.project_id, args.environment_id,
+        task_id, project_id, environment_id = args.task_id, args.project_id, args.environment_id
+        if args.gate:
+            task_id = {task["name"]: key for key, task in policy["tasks"].items()}[args.gate]
+            project_id, environment_id = policy["project_id"], policy["environment_id"]
+        result = check(policy, calendar, task_id, project_id, environment_id,
                        datetime.now(ZoneInfo("Asia/Tokyo")), Path(policy["clocked_off"]).expanduser())
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(json.dumps({"allow": False, "error": type(error).__name__, "reason": str(error)}))
-        return 2
+        return 0 if args.gate else 2
     print(json.dumps(result))
-    return 0
+    return 1 if args.gate and not result["allow"] else 0
 
 
 if __name__ == "__main__":
