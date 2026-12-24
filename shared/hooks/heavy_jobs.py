@@ -8,10 +8,17 @@ import sys
 from pathlib import Path
 
 HEAVY = Path(__file__).resolve().parents[2] / "meta/heavy"
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w.-]+)\1([^\n]*)\n.*?\n\s*\2(?=\n|$)", re.S)
+HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*\\?(['\"]?)([\w.-]+)\1([^\n]*)\n(?:.*?\n)??[ \t]*\2(?=\n|$)", re.S)
+TOKEN = re.compile(
+    r"'(?P<single>[^']*)'|\"(?P<double>(?:\\.|[^\"\\])*)\"|\\(?P<escaped>.)|(?P<separator>[;&|()\n])"
+    r"|[ \t\r]+|(?P<plain>[^\s;&|()'\"\\]+)|(?P<stray>.)", re.S)
+ARRAY = re.compile(r"\w+\+?=")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
-SEPARATORS = set(";&|()\n")
 SHELL_WORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "command", "exec", "env", "nohup"}
+SHELLS = {"bash", "sh", "zsh", "source", "."}
+PROJECT_QUEUE = "heavy.sh"
+SCRIPT_BYTES = 256_000
+MAX_DEPTH = 3
 RUNNERS = {"npx", "bunx", "pnpx", "node"}
 MANAGERS = {"npm", "pnpm", "yarn", "bun"}
 ALWAYS = {"tsc", "vue-tsc", "tsgo", "vitest", "jest", "xcodebuild"}
@@ -21,28 +28,54 @@ WITH_VERB = {
     "turbo": {"build", "test", "run"}, "cargo": {"build", "test", "check", "clippy"}, "webpack": {"build"},
 }
 SCRIPT = re.compile(r"(?:build|test|tests|typecheck|type-check|types|tsc|vitest|jest|e2e)(?::(?!watch|ui|dev)[\w:-]+)?$")
-LIGHT = {"--version", "-v", "--help", "-h", "--watch", "-w", "--watchAll", "--ui", "--init", "--showConfig", "list"}
+LIGHT = {
+    "--version", "-version", "-v", "--help", "-h", "--watch", "-w", "--watchAll", "--ui", "--init", "--showConfig", "--list",
+    "--listTests", "-list", "-showsdks",
+}
+WITH_VALUE = {"-C", "--dir", "--prefix", "--filter", "-F", "--cwd", "-w", "--workspace", "-p", "--package", "-r", "--require", "--import"}
 
 REASON = (
     "Builds, type checks and test suites run one at a time on this Mac, across all sessions: side by side they fill its "
     "memory and hold up the user's messages. Run it as `{} <command>`, for example `cd app && {} {}`. It waits for its "
     "turn, so give it a long timeout or run it in the background and carry on. To run parts of one suite together, use "
-    "at most 3 workers inside a single call."
+    "at most 3 workers inside a single call. When a script starts the job, put meta/heavy in front of it inside the "
+    "script, so the rest of the script does not hold the turn. A project's own queue stays in front: "
+    "`heavy.sh {} <command>`."
 )
 
 
 def segments(command):
-    lexer = shlex.shlex(HEREDOC.sub(r"\3\n", command), posix=True, punctuation_chars=";&|()\n")
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    words = []
-    for token in lexer:
-        if set(token) <= SEPARATORS:
-            yield words
-            words = []
-        else:
-            words.append(token)
+    text = HEREDOC.sub(r"\3\n", command).replace("\\\n", " ")
+    words, word, position, depth, array = [], None, 0, 0, False
+    while position < len(text):
+        match = TOKEN.match(text, position)
+        if word is None and match["plain"] and match["plain"].startswith("#"):
+            position = text.find("\n", position)
+            if position < 0:
+                break
+            continue
+        position = match.end()
+        if match["stray"]:
+            raise ValueError("unclosed quote")
+        piece = next((match[name] for name in ("single", "double", "escaped", "plain") if match[name] is not None), None)
+        if piece is not None:
+            word = (word or "") + piece
+            continue
+        separator = match["separator"]
+        if separator == "(" and word and ARRAY.fullmatch(word):
+            array = True
+        elif word is not None and not array:
+            words.append(word)
+        word = None
+        if array:
+            array = separator != ")"
+        elif separator:
+            depth += (separator == "(") - (separator == ")")
+            if depth >= 0:
+                yield words
+            words, depth = [], max(depth, 0)
+    if word is not None:
+        words.append(word)
     yield words
 
 
@@ -51,6 +84,8 @@ def strip_prefixes(words):
         head = os.path.basename(words[0])
         if ASSIGNMENT.match(words[0]) or head in SHELL_WORDS:
             words = words[1:]
+        elif head == PROJECT_QUEUE:
+            words = skip_options(words[1:])
         elif head in {"nice", "timeout", "gtimeout", "taskpolicy", "caffeinate"}:
             words = words[1:]
             while words and re.match(r"-|\d", words[0]):
@@ -62,41 +97,94 @@ def strip_prefixes(words):
 
 def skip_options(words):
     while words and words[0].startswith("-"):
-        words = words[1:]
+        words = words[2 if words[0] in WITH_VALUE else 1:]
     return words
+
+
+def is_light(name, words):
+    if name in MANAGERS and "--" not in words:
+        words = [word for word in words if word != "-w"]
+    if name in {"jest", "cargo"}:
+        words = [word for word in words if word != "-w"]
+    return any(word.removesuffix("=true") in LIGHT for word in words) or (name == "vitest" and "list" in words[:1])
 
 
 def is_heavy(words):
     words = strip_prefixes(words)
-    if not words or LIGHT & set(words):
+    if not words:
         return False
-    name, rest = os.path.basename(words[0]), words[1:]
+    name, rest = re.sub(r"\.(?:js|mjs|cjs)$", "", os.path.basename(words[0])), words[1:]
     if name in RUNNERS:
         rest = skip_options(rest)
         return bool(rest) and os.path.basename(rest[0]) not in RUNNERS and is_heavy(rest)
+    if is_light(name, rest):
+        return False
     if name in MANAGERS:
-        while len(rest) > 1 and rest[0] in {"-C", "--dir", "--prefix", "--filter", "-F", "--cwd", "-w"}:
-            rest = rest[2:]
         rest = skip_options(rest)
-        if not rest:
-            return False
-        if rest[0] in {"exec", "dlx", "x"}:
+        if rest and rest[0] in {"exec", "dlx", "x"}:
             return is_heavy(skip_options(rest[1:]))
-        if rest[0] in {"run", "run-script"}:
+        if rest and rest[0] in {"run", "run-script"}:
             rest = skip_options(rest[1:])
         return bool(rest) and (bool(SCRIPT.match(rest[0])) or is_heavy(rest))
-    name = re.sub(r"\.(?:js|mjs|cjs)$", "", name)
     return name in ALWAYS or bool(WITH_VERB.get(name, set()) & set(rest[:3]))
+
+
+def written_scripts(command):
+    for match in HEREDOC.finditer(command):
+        line = command[command.rfind("\n", 0, match.start()) + 1:match.start()] + match[3]
+        target = re.search(r">\s*[\"']?([^\s\"'>;&|]+)", line)
+        if target:
+            yield os.path.basename(target[1]), match[0].split("\n", 1)[1]
+
+
+def script_text(words, folder, written):
+    words = strip_prefixes(words)
+    if not words:
+        return None
+    if os.path.basename(words[0]) in SHELLS:
+        flags = [word for word in words[1:3] if re.match(r"-[a-z]*c$", word)]
+        words = words[words.index(flags[0]) + 1:] if flags else skip_options(words[1:])
+        if flags:
+            return words[0] if words else None
+    elif not words[0].endswith(".sh"):
+        return None
+    if not words:
+        return None
+    if os.path.basename(words[0]) in written:
+        return written[os.path.basename(words[0])]
+    path = Path(folder, os.path.expanduser(words[0]))
+    try:
+        return path.read_text(errors="replace") if path.is_file() and path.stat().st_size <= SCRIPT_BYTES else None
+    except OSError:
+        return None
+
+
+def find_heavy(command, folder, depth=0):
+    written = dict(written_scripts(command))
+    try:
+        parts = list(segments(command))
+    except ValueError:
+        return None
+    for words in parts:
+        if is_heavy(words):
+            return strip_prefixes(words)
+        if len(words) == 2 and words[0] == "cd":
+            folder = os.path.join(folder, os.path.expanduser(words[1]))
+        text = script_text(words, folder, written) if depth < MAX_DEPTH else None
+        found = find_heavy(text, folder, depth + 1) if text else None
+        if found:
+            return found
+    return None
 
 
 def main():
     try:
-        command = json.load(sys.stdin)["tool_input"]["command"]
-        found = next((words for words in segments(command) if is_heavy(words)), None)
+        payload = json.load(sys.stdin)
+        found = find_heavy(payload["tool_input"]["command"], payload.get("cwd") or os.getcwd())
     except (ValueError, KeyError, TypeError, AttributeError):
         return
     if found:
-        reason = REASON.format(HEAVY, HEAVY, shlex.join(strip_prefixes(found))[:160])
+        reason = REASON.format(HEAVY, HEAVY, shlex.join(found)[:160], HEAVY)
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
         }}))

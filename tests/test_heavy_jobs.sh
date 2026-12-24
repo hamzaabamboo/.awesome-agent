@@ -20,13 +20,26 @@ import importlib.util
 import json
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 hook, heavy = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("heavy_jobs", hook)
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
+folder = tempfile.TemporaryDirectory()
+Path(folder.name, "app").mkdir()
+Path(folder.name, "app/check.sh").write_text("#!/bin/bash\nset -e\ncd app\nnpx tsc --noEmit\n")
+Path(folder.name, "app/outer.sh").write_text('bash "$(dirname "$0")/x.sh"\n./check.sh\n')
+Path(folder.name, "queued.sh").write_text(f"echo start\n{heavy} npx tsc --noEmit\n")
+Path(folder.name, "loop.sh").write_text("bash loop.sh\n")
+
 DENY = [
+    "bash app/check.sh", "cd app && ./check.sh", "bash app/check.sh | tail -3", "cd app; bash outer.sh", "bash -lc 'cd app && npm test'",
+    "npm run build -w packages/a", "npx -p typescript tsc", "cargo test list", "bun run --filter x build", "npx jest -w 2",
+    "npx vitest run --watch=false", "cd app && \\\n  npx tsc", "(npx tsc)", "echo it # don't\nnpx tsc", "cat <<< x\nnpx tsc",
+    "../heavy.sh npx jest a.spec.ts", "cat > new.sh <<'X'\nnpx vitest run\nX\nbash new.sh",
     "npx tsc --noEmit", "cd app && npm run build", "NODE_OPTIONS=--max-old-space-size=4096 npx vitest run --shard=1/3",
     "nice -n 19 npx jest --no-cache a.spec.ts", "node node_modules/.bin/vike build", "pnpm --filter web test", "bun test",
     "yarn typecheck", "./node_modules/.bin/tsc -p . | tail -5", "timeout 600 pnpm exec vite build", "npm run test:unit",
@@ -34,13 +47,19 @@ DENY = [
     "node node_modules/typescript/bin/tsc -b",
 ]
 ALLOW = [
+    f"{heavy} \\\n  npx vitest run", "ssh host \\\n  npm run build", "docker compose exec app \\\n  npm test",
+    "grep -rn '' tsc", "grep -c ';' jest", "xcodebuild -version", "xcodebuild -list", "npx playwright test --list",
+    "npx jest --listTests", "npx vitest --watch=true", "tools=(tsc vitest)", "case $x in\ntsc) echo a;;\nesac",
+    "cat > a.md <<\\EOF\nnpx tsc\nEOF", "npm run test -- -w", "# npx tsc", "cat > a <<X\n" + "\n" * 20000,
+    "bash queued.sh", "bash loop.sh", "bash missing.sh", "cat app/check.sh", f"../heavy.sh {heavy} npx jest a.spec.ts",
+    f"{heavy} bash app/check.sh", "bash -c 'npm run dev'", "../heavy.sh ng serve",
     "npm run dev", "npx vite", "npx tsc --version", "npx vitest --watch", "npx tsc -w", 'grep -rn "npx tsc" src',
     "npm install", 'git commit -m "fix build && npm test"', f"{heavy} npx tsc", f"cd app && CI=1 {heavy} npm run build",
     "ssh host 'npm run build'", "cat > run.sh <<'X'\nnpx vitest run\nX\necho saved", "ls node_modules/.bin/tsc",
     "npm run test:watch", "",
 ]
-wrong = [command for command in DENY if not any(map(gate.is_heavy, gate.segments(command)))]
-wrong += [command for command in ALLOW if any(map(gate.is_heavy, gate.segments(command)))]
+wrong = [command for command in DENY if not gate.find_heavy(command, folder.name)]
+wrong += [command for command in ALLOW if gate.find_heavy(command, folder.name)]
 
 
 def answer(command):
@@ -55,7 +74,7 @@ for command in wrong:
 sys.exit(bool(wrong))
 PY
 
-"$heavy" bash -c "echo a1 >> '$work/order'; sleep 1; echo a2 >> '$work/order'" &
+"$heavy" bash -c "echo a1 >> '$work/order'; for _ in {1..400}; do [ -s '$work/waiting' ] && break; sleep 0.05; done; echo a2 >> '$work/order'" &
 until [ -s "$work/order" ]; do sleep 0.05; done
 "$heavy" bash -c "echo b >> '$work/order'" 2> "$work/waiting"
 wait
