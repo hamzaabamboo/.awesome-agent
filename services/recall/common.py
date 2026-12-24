@@ -22,6 +22,7 @@ TOKEN_SHAPES = re.compile(r"""
 """, re.X | re.S)
 URL_LOGIN = re.compile(r"(\b[a-z][a-z0-9+.-]{0,20}://)[^\s/:@]{0,200}:[^\s/@]{1,200}@", re.I)
 BEARER = re.compile(r"(\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{12,}", re.I)
+KEY_BLOCK = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S)
 LONG_MIXED = re.compile(r"(?<![\w/.-])(?=[A-Za-z0-9_]*[0-9])(?=[A-Za-z0-9_]*[A-Za-z])(?![0-9a-f]{40}(?![\w]))[A-Za-z0-9_]{32,}(?![\w/.-])")
 
 STRONG = (r"(?:pass(?:word|wd|phrase|code)|secret|token|credential"
@@ -67,6 +68,32 @@ def redact_code(text, kind=""):
     if kind in PLAIN_KINDS:
         return PLAIN.sub(hide, text)
     return COMMENT.sub(lambda comment: PLAIN.sub(hide, comment[0]), text)
+
+
+
+def redact_lines(text, kind, wanted):
+    """{number: line} for the wanted lines of a source file, as redact_code would leave them, without cleaning all of it.
+
+    Only a private key spans many lines. Any other secret stands right after its name, with signs, spaces and at most five
+    short words between, so cleaning from six lines with words above it gives the same result.
+    """
+    if "-----BEGIN" in text:
+        text = KEY_BLOCK.sub(lambda match: HIDDEN + "\n" * match[0].count("\n"), text)
+    lines, parts = text.splitlines(), []
+    for number in sorted(number for number in set(wanted) if number <= len(lines)):
+        start, words = number - 1, 0
+        while start > 0 and words < 6:
+            start -= 1
+            words += bool(re.search(r"\w", lines[start]))
+        if parts and start <= parts[-1][1]:
+            parts[-1][1] = number
+        else:
+            parts.append([start, number])
+    found = dict.fromkeys(wanted, "")
+    for start, end in parts:
+        clean = redact_code("\n".join(lines[start:end]), kind).splitlines()
+        found.update({number: line for number, line in enumerate(clean, start + 1) if number in found})
+    return found
 
 
 def redact(text):

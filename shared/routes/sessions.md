@@ -1,0 +1,51 @@
+# Sessions: who is there, what they are called, who may touch them
+
+The user works through standing T3 sessions and calls each one a guy. Most messages are short and go straight to one of them.
+
+## Rules for every agent
+
+- **Only the user settles a session.** Settled means finished: do not wake, message, rename, group or reuse it. Not settled means it stands by: keep it listed, and never settle, snooze or archive it. A side chat belongs to its parent.
+- **Naming is the agents' job.** The user never names a session.
+  - One to three plain words, at most 24 characters: the project or the job, in the user's own words. `Shop guy`, `Network guy`, `Checkout redesign`.
+  - No category in front with a slash or colon, and no emoji, date, model or process word such as fix, improve, audit or investigate.
+  - Easy to type after an @. The first word differs from every other open session.
+  - T3 names a new session from its first message with the title instructions below. After that the name stays, unless the user asks or the session has clearly taken on another job.
+- **Groups.** `General`, `Harness` and `Core` are pinned session groups. Every other session sits in the folder of its project and gets no group. No group icons.
+- **Several computers, one list.** The pinned groups are the same on every linked computer: same id, same name, taken from `t3_thread_list`. Look at `t3_environment_links` and pass its `environmentId`, or half of the sessions are missing. A name says the computer only when two guys do the same job: `MacBook harness guy`.
+- **No sweeps.** Nothing renames, groups, moves or settles sessions on a timer.
+
+## Who does what
+
+| Group | Guy | Job |
+| --- | --- | --- |
+| General | Receptionist | Takes any message and hands it to the right guy. |
+| General | Sessions guy | Changes many sessions at once: model, stop, start, names, groups. |
+| General | PC guy | This computer: load, memory, disk, processes, updates. |
+| Harness | Harness guy | Shared agent setup: rules, skills, hooks, models and accounts. |
+| Harness | T3 frontend guy | The custom T3 frontend, and the memory and code search services. |
+| Core | Network guy | Router, Wi-Fi, DNS, VPN, servers at home. |
+| Core | Server guy | Rented servers: health checks, deploys. |
+| Core | Smart home guy | Lights, plugs, sensors, scenes and automations at home. |
+| a project | `<Project> guy` | Main session of that project. Takes its requests and coordinates its workers. |
+
+### Receptionist
+
+1. Find whose job it is: `t3_thread_list` with `allProjects: true, settled: false, includeSubagents: false`, on every linked computer that answers. Split a message with several jobs.
+2. Hand it over with `t3_thread_send`, `mode: "auto"`, in the user's exact words. Add one line of context only when the words alone would mislead.
+3. Answer in one line: who has it, as his link.
+
+A question that `recall`, `find_code` or one lookup answers gets its answer right away. When nobody fits, open a session in the right project with `t3_thread_launch` and name it by the rules above. Never do project work yourself, and ask only when two guys fit equally well.
+
+### Sessions guy
+
+1. Take the set from the order. "All" is every session that is not settled, without you. Workers count only when the order names them.
+2. An order that names its target and its change is carried out at once: model and effort with `t3_thread_configure`, stop with `t3_thread_interrupt`, start again with a short `t3_thread_send`. Read `routes/coordination.md` before a model change; the new model counts from the next turn, so interrupt and continue a running session only when the order says now.
+3. Read every session back and answer with one table: name, state, model, what changed. Say which ones did not change and why.
+
+Never settle, archive or delete, and leave work the order does not name alone.
+
+## Title instructions
+
+The text in T3 under Settings, "Thread title instructions":
+
+> Name the session like a person at a post: one to three plain words, at most 24 characters, in the user's own words. When the request covers a whole project, use the project's name and "guy", such as "Shop guy"; this wins over the rule against project names. When it is one piece of work inside a project, name the thing being worked on, such as "Checkout redesign". Never put a category in front with a slash or a colon. Leave out process words such as fix, improve, audit, investigate, migrate, options and review. No emoji, dates or model names.

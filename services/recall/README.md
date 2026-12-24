@@ -21,6 +21,7 @@ Two searches over this machine's own data. Nothing leaves the machine, and nothi
 - Reads only `~/.awesome-agent`, `~/code` and `~/fun` (`common.py`). Messages from other folders are never stored.
 - Keys, tokens and passwords are removed before a message is stored and before code is shown.
 - Repositories of other people are left out of the code search. A repository counts as the user's when it has no origin, when someone committed in it on this machine, or when its owner has more than one here.
+- A project with more than 500 `.html` files keeps saved web pages, not code, so those files are left out.
 - New messages are found at once. A code search never waits: when its index is older than ten minutes, it answers from it, says how old it is and reads the changes in the background.
 - A message is forgotten when its T3 thread or its note is deleted.
 - Trivial messages such as "ok" are not stored, and of a pasted text only the first 60,000 characters are.

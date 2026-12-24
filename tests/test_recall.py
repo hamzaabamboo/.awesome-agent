@@ -16,6 +16,7 @@ from pathlib import Path
 SERVICE = Path(__file__).resolve().parent.parent / "services/recall"
 PYTHON = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable
 sys.path.insert(0, str(SERVICE))
+import common  # noqa: E402
 SECRET = "ghp_" + "a1B2c3D4e5" * 4
 
 
@@ -143,6 +144,18 @@ class Recall(unittest.TestCase):
         lines = {line["line"]: line["text"] for line in self.code("walnut")[0][1]["lines"]}
         self.assertNotIn("MIIE", json.dumps(lines))
         self.assertEqual(lines[4], "const walnut = 2;")
+
+    def test_cleaning_only_the_lines_shown_hides_the_same(self):
+        key = "-----BEGIN RSA PRIVATE KEY-----"
+        texts = ["password:\n\n\n  hunter2hunter2\nnext = 1\n", "password\nis\nhunter2hunter2\n", "set -g\n-x\nAPI_KEY\nhunter2hunter2\n",
+                 f"a\n{key}\n" + "MIIEabcdef\n" * 40 + "-----END RSA PRIVATE KEY-----\nb = 2\n", f"a\r\n{key}\r\n" + "MIIEabcdef\r\n" * 40,
+                 "const token =\n\n  // the one for tests\n  'abcdefgh12345678'\n", f"x = 1\nAuthorization: Bearer\n  {SECRET}\n"]
+        for text in texts:
+            for kind in (".ts", ".md", ".yaml"):
+                whole = common.redact_code(text, kind).splitlines()
+                for number in range(1, len(whole) + 1):
+                    self.assertEqual(common.redact_lines(text, kind, [number]), {number: whole[number - 1]})
+                self.assertEqual(list(common.redact_lines(text, kind, range(1, len(whole) + 1)).values()), whole)
 
     def test_a_huge_paste_does_not_stall_the_filter(self):
         from common import redact
@@ -288,6 +301,26 @@ class Recall(unittest.TestCase):
             (folder / f"use{index}.ts").write_text(f"useThing({index});\n")
         self.run_tool("find_code.py", "--refresh")
         self.assertEqual(self.code("useThing")[0][1]["path"], "define.ts")
+
+    def test_the_exact_name_is_found_behind_hundreds_of_longer_ones(self):
+        folder = self.home / "fun/longer"
+        folder.mkdir()
+        (folder / "exact.ts").write_text("export const panel = 1;\n")
+        os.utime(folder / "exact.ts", (1, 1))
+        for index in range(300):
+            (folder / f"part{index}.ts").write_text(f"export const panelPart{index} = {index};\n")
+        self.run_tool("find_code.py", "--refresh")
+        self.assertEqual(self.code("panel")[0][1]["path"], "exact.ts")
+
+    def test_saved_web_pages_are_not_code(self):
+        folder = self.home / "fun/saved"
+        folder.mkdir()
+        (folder / "read.py").write_text("platypus = 1\n")
+        for index in range(501):
+            (folder / f"page{index}.html").write_text("<p>platypus</p>")
+        self.file("code/shop/index.html", "<p>platypus</p>\n")
+        self.run_tool("find_code.py", "--refresh")
+        self.assertEqual({file["path"] for _, file in self.code("platypus")}, {"read.py", "index.html"})
 
     def test_an_old_index_says_so_and_catches_up(self):
         (self.home / "code/shop/src/late.ts").write_text("const armadillo = 1;\n")
