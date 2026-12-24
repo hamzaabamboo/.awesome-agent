@@ -31,6 +31,7 @@ PARALLEL_SUITES=(
     "python3 -B tests/test_work_ticks.py"
     "python3 -B tests/test_recall.py"
     "python3 -B tests/test_memory_notes.py"
+    "python3 -B tests/test_coding_time.py"
 )
 SERIAL_SUITE="node --test --test-concurrency=1 tests/test_design_episodes.mjs"
 

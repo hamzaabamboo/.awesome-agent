@@ -8,7 +8,8 @@ pretool   remind once per
           mid-turn message (Claude queued_command) to reply first; load skills it names
 posttool  tell the agent to split a code file an edit grew past MAX_LINES
 stop      refuse to end a turn whose final message does not report each named skill, and refuse once to end
-          a question turn that ran no web lookup and cites no Sources line
+          a question turn that ran no web lookup and cites no Sources line; have new messages read and working
+          time sent in the background
 agy       Antigravity hooks.json adapter: PreInvocation injects skills and split notices, PostToolUse tracks
           file growth, Stop continues the loop while a named skill is unreported
 """
@@ -19,6 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import coding_time
 import memory_notes
 from skill_requests import EXPANDED, missing_reports, named_skills, skill_context, skill_file, unreported_message
 
@@ -347,6 +349,7 @@ def turn_researched(path):
 
 def on_stop(payload, state):
     memory_notes.read_new()
+    coding_time.send()
     if state.get("routing_error"):
         usage = current_route()
         state["routing_error"] = usage.get("error") if usage else None
@@ -420,6 +423,7 @@ def on_agy(payload, state):
         emit({})
     elif event == "Stop":
         memory_notes.read_new()
+        coding_time.send()
         names = state.get("turn_skills") or []
         message = agy_final_text(payload.get("transcriptPath"))
         missing = missing_reports(names, message)
