@@ -75,6 +75,13 @@
 - Skills: ~470 installed; whole vetted repos added via shared/remote-skills.txt; skills that auto-report to vendors (mastra, expo/eas) removed.
 - Next action: verify sync result, rescan new skills for vendor auto-reporting, re-enable career/travel jobs after the Codex reset.
 
+## Heavy jobs, message delays and clean-up scope (Dec 24)
+- Done: `meta/heavy <command>` runs one build, type check or test suite at a time on A298; the hook `shared/hooks/heavy_jobs.py` refuses others in Claude sessions (rule in `shared/machines/a298.md`). `clean-shit-up` removes only what its own session made; its script refuses temp, caches and paths not marked `--mine` unless `--whole-mac` is given.
+- Checked: 13 of 13 harness suites, 1,788 real commands replayed with 0 wrong refusals, 2 independent review rounds. The fixes after round 2 are covered by tests, not by a third review.
+- Accepted limits: Python scripts are not inspected; Codex sessions have only the written rule; a hung job holds the turn until it is stopped, and waiting jobs give up after 30 minutes with exit code 75; test browsers and dev servers take no turn.
+- To time a slow message: `requested_at` in `orchestration_v2_projection_runs` (sent), `started_at` in `orchestration_v2_projection_provider_turns` (Claude launched), then the `queue-operation` line in the session transcript (arrived). Slow steps are in `~/.t3/userdata/logs/server.trace.ndjson*`; slow `WorkspaceFolders.scan` means the Mac is overloaded. Prompt hooks take about 0.3 s.
+- Open: messages are faster but not instant; the longest start after the change was 33 s, against 144 s before. Next action: measure how much the test browsers and dev servers left open add to load and swap.
+
 ## A298.local
 - 2026-12-24. Registry 81 lines, skills CLI 1.12.2. DO_NOT_TRACK, DISABLE_TELEMETRY and HOMEBREW_NO_ANALYTICS set. Origin fetched; local main was 1 behind and fast-forwarded to `2e94763`. Unrelated dirty, staged and untracked work preserved; files that changed during the run were edited by another active thread.
 - Toolchain: `meta/update-toolchain.sh` exit 0. agy 1.6.3 to 1.6.4. Already current: Claude Code 2.1.357, Codex 0.180.0, Antigravity, OpenCode 2.5.1 and the mise tools. agent-browser 0.45.1 skipped (active sessions).
