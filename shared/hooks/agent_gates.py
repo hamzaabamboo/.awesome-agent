@@ -31,7 +31,10 @@ CODE_EXT = {
 SKIP_PARTS = {"node_modules", "dist", "build", "vendor", ".venv", "venv", "__pycache__", ".next", "generated"}
 SKILL_TOKEN = re.compile(r"(?:^|[\s(\[{\"'])[$/]([a-z][a-z0-9:_-]{1,63})(?=$|[\s)\]}\"'`.,;:!?])", re.MULTILINE)
 EXPANDED = re.compile(r"<command-name>/([a-z0-9:_-]+)</command-name>")
-NOT_USER = re.compile(r"\s*(?:Delegated task (?:node:|\"[^\n]{1,300}\" \[\w+\])|<task-notification)")
+NOT_USER = re.compile(
+    r"\s*(?:Delegated task (?:node:|\"[^\n]{1,300}\" \[\w+\])|<task-notification|<cross-session-message\b|"
+    r"\[T3 Code: [^\]\n]*not the user)"
+)
 HANDOFF_ITEM = re.compile(r"^\[Historical (\w+);[^\n]*\]\n", re.M)
 HANDOFF_RUN = re.compile(r"\brun=run:\S*?:ordinal:(\d+)")
 NOT_USER_ITEM = re.compile(r"^\[T3 Code: [^\]]*not the user")
