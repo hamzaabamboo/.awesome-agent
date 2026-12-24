@@ -65,6 +65,10 @@ Add the repo to `shared/remote-skills.txt`, then run `./meta/sync.sh --yes`.
 
 Use `repo`, `repo|skill`, or `repo|skill|agent` lines. `agent` is passed to `npx skills add -a`.
 
+## Memory and code search
+
+`services/recall/` searches what you said before (Claude Code, Codex and T3 Code) and the source code of all your projects. Agents get two tools, `recall` and `find_code`, and the T3 frontend shows both in its command palette. Run `services/recall/install.sh` once per machine. See [services/recall/README.md](services/recall/README.md).
+
 ## Harness regression checks
 
 Run `bash meta/check-harness.sh` for installer, sync, prompt, preservation and evaluator checks with telemetry disabled and thread caps. Suites run 3 at a time (`HARNESS_JOBS` changes that) and the Node suite runs alone at the end. A failing suite prints the end of its log.
