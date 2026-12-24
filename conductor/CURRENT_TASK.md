@@ -77,8 +77,9 @@
 
 ## Heavy jobs, message delays and clean-up scope (Dec 24)
 - Done: `meta/heavy <command>` runs one build, type check or test suite at a time on A298; the hook `shared/hooks/heavy_jobs.py` refuses others in Claude sessions (rule in `shared/machines/a298.md`). `clean-shit-up` removes only what its own session made; its script refuses temp, caches and paths not marked `--mine` unless `--whole-mac` is given.
-- Checked: 13 of 13 harness suites, 1,788 real commands replayed with 0 wrong refusals, 2 independent review rounds. The fixes after round 2 are covered by tests, not by a third review.
-- Accepted limits: Python scripts are not inspected; Codex sessions have only the written rule; a hung job holds the turn until it is stopped, and waiting jobs give up after 30 minutes with exit code 75; test browsers and dev servers take no turn.
+- GitHub guard: `shared/hooks/github_account.py` keeps `gh` and pushes under `~/code` on the personal account and refuses changes to the saved logins everywhere. It shares the parser in `heavy_jobs.py`.
+- Checked: 14 of 14 harness suites; 1,788 (queue) and 2,569 (guard) real commands replayed, no wrong refusal found.
+- Accepted limits: Python scripts are not inspected; Codex skips both hooks until the user trusts them with `/hooks`; a hung job holds the turn until it is stopped, and waiting jobs give up after 30 minutes with exit code 75; test browsers and dev servers take no turn.
 - To time a slow message: `requested_at` in `orchestration_v2_projection_runs` (sent), `started_at` in `orchestration_v2_projection_provider_turns` (Claude launched), then the `queue-operation` line in the session transcript (arrived). Slow steps are in `~/.t3/userdata/logs/server.trace.ndjson*`; slow `WorkspaceFolders.scan` means the Mac is overloaded. Prompt hooks take about 0.3 s.
 - Open: messages are faster but not instant; the longest start after the change was 33 s, against 144 s before. Next action: measure how much the test browsers and dev servers left open add to load and swap.
 

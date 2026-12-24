@@ -52,6 +52,21 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /Users/vittayapalotai.tanyawat/.awesome-agent/shared/hooks/heavy_jobs.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 /Users/vittayapalotai.tanyawat/.awesome-agent/shared/hooks/github_account.py",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

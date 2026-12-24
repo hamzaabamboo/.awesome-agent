@@ -14,7 +14,8 @@ TOKEN = re.compile(
     r"|[ \t\r]+|(?P<plain>[^\s;&|()'\"\\]+)|(?P<stray>.)", re.S)
 ARRAY = re.compile(r"\w+\+?=")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
-SHELL_WORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "command", "exec", "env", "nohup"}
+SHELL_WORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "command", "exec", "nohup"}
+ENV_VALUES = {"-u", "--unset", "-C", "--chdir", "-S"}
 SHELLS = {"bash", "sh", "zsh", "source", "."}
 PROJECT_QUEUE = "heavy.sh"
 SCRIPT_BYTES = 256_000
@@ -49,9 +50,13 @@ REASON = (
 )
 
 
+class Words(list):
+    depth = 0
+
+
 def segments(command):
     text = HEREDOC.sub(r"\3\n", command).replace("\\\n", " ")
-    words, word, position, depth, array = [], None, 0, 0, False
+    words, word, position, depth, array = Words(), None, 0, 0, False
     while position < len(text):
         match = TOKEN.match(text, position)
         if word is None and match["plain"] and match["plain"].startswith("#"):
@@ -75,19 +80,23 @@ def segments(command):
         if array:
             array = separator != ")"
         elif separator:
+            words.depth = depth
             depth += (separator == "(") - (separator == ")")
             if depth >= 0:
                 yield words
-            words, depth = [], max(depth, 0)
+            words, depth = Words(), max(depth, 0)
     if word is not None:
         words.append(word)
+    words.depth = depth
     yield words
 
 
 def strip_prefixes(words):
     while words:
         head = os.path.basename(words[0])
-        if ASSIGNMENT.match(words[0]) or head in SHELL_WORDS:
+        if head == "env":
+            words = skip_options(words[1:], ENV_VALUES)
+        elif ASSIGNMENT.match(words[0]) or head in SHELL_WORDS:
             words = words[1:]
         elif head == PROJECT_QUEUE:
             words = skip_options(words[1:])

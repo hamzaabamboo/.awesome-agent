@@ -8,18 +8,23 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from heavy_jobs import HEREDOC, MAX_DEPTH, script_text, segments, strip_prefixes, written_scripts
+from heavy_jobs import ASSIGNMENT, HEREDOC, MAX_DEPTH, script_text, segments, skip_options, strip_prefixes, written_scripts
 
 ACCOUNT = "hamzaabamboo"
 SSH_HOST = "gh-personal"
 CODE = Path.home() / "code"
 TOKEN_FOR = re.compile(r"gh\s+auth\s+token\s+(?:-h\s+\S+\s+)?(?:-u|--user)[ =]?([\w-]+)")
 TOKEN_SET = re.compile(r"\bGH_TOKEN=")
+TOKEN_KEPT = re.compile(r"\bexport\s+(?:\w+=\S*\s+)*GH_TOKEN\b")
+VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
 OVERRIDE = re.compile(r"\bGITHUB_ACCOUNT_OK=[\w-]+")
 SUBSTITUTED = re.compile(r"(?:\$\(|`)\s*((?:[^\s\"'`()]*/)?gh(?:[ \t]+[^\s\"'`()|;&]+)+)")
-REWRITE = re.compile(r"url\.git@" + SSH_HOST + r":\.(?:push)?insteadOf=", re.I)
+WORK_URL = re.compile(r"(?:ssh://)?git@github\.com[:/]|https://(?:[^/@]*@)?github\.com/", re.I)
+PUSH_VALUES = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
+GIT_VALUES = {"--git-dir", "--work-tree", "--namespace", "--exec-path"}
 SAVED_LOGIN = {"login", "logout", "refresh", "switch", "setup-git"}
 READS_LOGIN = {"status", "token", "git-credential"}
+OFFLINE = {"version", "help", "completion"}
 
 TAIL = " If the user named another account this turn, put GITHUB_ACCOUNT_OK=<account> in front instead."
 REASONS = {
@@ -42,25 +47,44 @@ def git(folder, *args):
 
 
 def under_code(folder):
-    places = [folder]
-    if ".t3/worktrees" in folder:
-        places.append(git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    return any(place and CODE in [Path(place), *Path(place).parents] for place in places)
+    folder = os.path.normpath(folder)
+    if CODE in [Path(folder), *Path(folder).parents]:
+        return True
+    shared = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return bool(shared) and CODE in Path(shared).parents
 
 
-def push_target(words, folder):
-    rest, options = words[1:], []
+def default_remote(folder):
+    branch = git(folder, "branch", "--show-current")
+    keys = [f"branch.{branch}.pushRemote", "remote.pushDefault", f"branch.{branch}.remote"]
+    return next(filter(None, (git(folder, "config", "--get", key) for key in keys)), "origin")
+
+
+def is_work_push(words, folder, owned):
+    rest, rewrites, helpers = words[1:], [], []
     while rest and rest[0].startswith("-"):
-        if rest[0] in {"-C", "-c"} and len(rest) > 1:
-            folder = os.path.join(folder, os.path.expanduser(rest[1])) if rest[0] == "-C" else folder
-            options.append(rest[1])
-            rest = rest[2:]
-        else:
-            rest = rest[1:]
-    if rest[:1] != ["push"] or any(map(REWRITE.search, options)):
-        return folder, ""
-    remote = next((word for word in rest[1:] if not word.startswith("-")), "origin")
-    return folder, remote if re.search(r"[:/]", remote) else git(folder, "remote", "get-url", "--push", remote)
+        if rest[0] == "-C" and len(rest) > 1:
+            folder = os.path.join(folder, os.path.expanduser(rest[1]))
+        elif rest[0] == "-c" and len(rest) > 1:
+            rewrites += ["-c", rest[1]] if rest[1].lower().startswith("url.") else []
+            helpers += [rest[1]] if rest[1].lower().startswith("credential.") else []
+        rest = rest[2 if rest[0] in {"-C", "-c"} | GIT_VALUES else 1:]
+    if rest[:1] != ["push"] or not under_code(folder):
+        return False
+    named = next((word.split("=", 1)[1] for word in rest if word.startswith("--repo=")), "")
+    arguments, remote = rest[1:], ""
+    while arguments := skip_options(arguments, PUSH_VALUES):
+        remote = arguments[0]
+        break
+    remote = remote or named or default_remote(folder)
+    if re.search(r"[:/]", remote):
+        url = git(folder, *rewrites, "ls-remote", "--get-url", remote) or remote
+    else:
+        url = git(folder, *rewrites, "remote", "get-url", "--push", remote)
+    if not WORK_URL.match(url):
+        return False
+    personal = owned or any(TOKEN_FOR.findall(helper) == [ACCOUNT] for helper in helpers)
+    return not (url.lower().startswith("https:") and personal)
 
 
 def gh_words(words):
@@ -72,16 +96,23 @@ def gh_words(words):
 
 def gh_problem(words, owned):
     verbs = [word for word in words[1:] if not word.startswith("-")]
-    if not verbs or "--help" in words:
+    if not verbs or "--help" in words or verbs[0] in OFFLINE:
         return ""
     if verbs[0] == "auth" and set(verbs[1:2]) & SAVED_LOGIN:
         return "login"
     return "" if owned or verbs[0] == "auth" and set(verbs[1:2]) & READS_LOGIN else "gh"
 
 
+def expand(word, values):
+    return VARIABLE.sub(lambda match: values.get(match[1] or match[2], match[0]), word)
+
+
 def find_problem(command, folder, owned=False, depth=0):
     accounts = set(TOKEN_FOR.findall(command))
-    owned = owned or bool(TOKEN_SET.search(command)) and accounts == {ACCOUNT}
+    assigned = bool(TOKEN_SET.search(command)) and accounts == {ACCOUNT}
+    kept = owned or assigned and bool(TOKEN_KEPT.search(command))
+    single_use = len(TOKEN_SET.findall(command)) if assigned and not kept else 0
+    owned = kept or assigned
     if OVERRIDE.search(command):
         return ""
     written = dict(written_scripts(command))
@@ -89,26 +120,31 @@ def find_problem(command, folder, owned=False, depth=0):
         parts = list(segments(command))
     except ValueError:
         return ""
+    values, folders = {"HOME": str(Path.home())}, [folder]
     for words in parts:
+        folders = folders[:words.depth + 1] + [folders[-1]] * (words.depth + 1 - len(folders))
+        words = [expand(word, values) for word in words]
+        values.update(word.split("=", 1) for word in words if ASSIGNMENT.match(word) and "$" not in word)
         if len(words) == 2 and words[0] == "cd":
-            folder = os.path.join(folder, os.path.expanduser(words[1]))
-        gh, plain = gh_words(words), strip_prefixes(words)
-        found = gh_problem(gh, owned) if gh and under_code(folder) else ""
-        if found:
+            folders[-1] = os.path.join(folders[-1], os.path.expanduser(words[1]))
+        folder, gh, plain = folders[-1], gh_words(words), strip_prefixes(words)
+        found = gh_problem(gh, owned) if gh else ""
+        if not found and gh and single_use and gh_problem(gh, False):
+            single_use -= 1
+            owned = kept or single_use > 0
+        if found == "login" or found and under_code(folder):
             return found
-        if plain and os.path.basename(plain[0]) == "git" and "push" in plain:
-            where, url = push_target(plain, folder)
-            work_login = url.startswith(("git@github.com:", "ssh://git@github.com/"))
-            if under_code(where) and (work_login or re.match(r"https://(?:[^/@]*@)?github\.com/", url) and not owned):
-                return "push"
+        if plain and os.path.basename(plain[0]) == "git" and "push" in plain and is_work_push(plain, folder, owned):
+            return "push"
         if depth < MAX_DEPTH:
             script = script_text(words, folder, written)
             found = find_problem(script, folder, owned, depth + 1) if script else ""
             if found:
                 return found
     quoted = re.sub(r"(?<![\w\"])'[^']*'", "", HEREDOC.sub(r"\3\n", command))
-    inner = [gh_problem(call.split(), owned) for call in SUBSTITUTED.findall(quoted)]
-    return next(filter(None, inner), "") if any(inner) and under_code(folder) else ""
+    inner = [gh_problem(call.split(), kept or assigned) for call in SUBSTITUTED.findall(quoted)]
+    found = next(filter(None, inner), "")
+    return found if found == "login" or found and under_code(folder) else ""
 
 
 def main():

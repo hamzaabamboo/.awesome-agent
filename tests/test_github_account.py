@@ -11,6 +11,8 @@ spec = importlib.util.spec_from_file_location("github_account", HOOK)
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
+ONCE = "GH_TOKEN=$(gh auth token -u hamzaabamboo) "
+HELPER = "git -c credential.https://github.com.helper='!f() { echo \"password=$(gh auth token -u hamzaabamboo)\"; }; f' "
 MINE = "export GH_TOKEN=$(gh auth token -u hamzaabamboo 2>/dev/null); "
 REWRITE = "git -c url.git@gh-personal:.insteadOf=git@github.com: "
 REMOTES = {
@@ -23,14 +25,18 @@ CASES = {
         "printf '%s' 'a b'; echo \"runs: $(gh run list --commit \"$(git rev-parse main)\" --json id)\"", 'echo "`gh api user`"',
         "GH_TOKEN=$(gh auth token -u Tanyawat-Arsaga) gh api user", "cat a.txt | xargs -I{} gh run view {}", "bash -c 'gh pr create'",
         "bash wait.sh", "until gh run view 1; do sleep 3; done", "/opt/homebrew/bin/gh repo view", "gh secret set A --org b < f",
+        "(cd /tmp && ls); gh pr create", ONCE + "gh api a; gh pr create", 'cd /tmp; R=CODE/personal; cd "$R" && gh pr list',
+        "env -u X gh pr list",
     ],
     "login": [
         "gh auth refresh -h github.com -s admin:org", "gh auth switch -u x", MINE + "gh auth logout",
-        "GH_CONFIG_DIR=/tmp/x gh auth login --web --insecure-storage",
+        "GH_CONFIG_DIR=/tmp/x gh auth login --web --insecure-storage", "cd /tmp && gh auth switch",
     ],
     "push": [
         "cd CODE/work-ssh && git push origin HEAD:main", "git -C CODE/work-ssh push", "git -C CODE/https push origin main",
         "git push git@github.com:a/b.git main", MINE + "git -C CODE/work-ssh push",
+        "git -C CODE/work-ssh push -o ci.skip origin main", "git -C CODE/fork push", "git -C CODE/outside push",
+        REWRITE + "-C CODE/https push", "git -C ../work-ssh push",
     ],
     "": [
         MINE + "gh api user", 'T=$(gh auth token -u hamzaabamboo); GH_TOKEN="$T" gh api user', MINE + "bash wait.sh", "gh auth status",
@@ -38,6 +44,9 @@ CASES = {
         MINE + "git -C CODE/https push origin main", REWRITE + "-C CODE/work-ssh push origin main", "git commit -m 'gh api push'",
         'git commit -m "use gh api here"', "grep -rn 'gh run' .", "echo 'run $(gh api user) later'", "cat > a.md <<'X'\n$(gh api user)\nX", "cat > a.md <<'X'\ngh api user\nX", "ls ~/.config/gh",
         "cd /tmp && gh api user", "GITHUB_ACCOUNT_OK=Tanyawat-Arsaga gh pr list", "git stash push -m x", "ssh host 'uptime'",
+        "cd CODE/../elsewhere; gh pr list", "cd /tmp; (cd CODE/personal && ls); gh api user", "gh version", "gh help pr", HELPER + "-C CODE/https push",
+        "git push gh-personal:a/b.git", REWRITE + "push git@github.com:a/b.git main", "for r in a b; do " + ONCE + "gh api $r; done",
+        "gp() { " + ONCE + 'gh "$@"; }; gp api a; gp api b', "git log --grep push",
     ],
 }
 
@@ -46,10 +55,22 @@ class GitHubAccount(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
-        gate.CODE = Path(cls.folder.name).resolve()
+        gate.CODE = Path(cls.folder.name).resolve() / "code"
+        (gate.CODE.parent / "elsewhere").mkdir()
         for name, url in REMOTES.items():
             subprocess.run(["git", "init", "-q", gate.CODE / name], check=True)
             subprocess.run(["git", "-C", gate.CODE / name, "remote", "add", "origin", url], check=True)
+        def git(name, *args):
+            subprocess.run(["git", "-C", gate.CODE / name, "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True)
+
+        git("personal", "remote", "add", "up", REMOTES["work-ssh"])
+        git("personal", "config", "branch.fork.pushRemote", "up")
+        git("personal", "commit", "--allow-empty", "-m", "a")
+        git("personal", "worktree", "add", "-b", "fork", gate.CODE / "fork")
+        git("work-ssh", "commit", "--allow-empty", "-m", "a")
+        outside = gate.CODE.parent / "outside"
+        git("work-ssh", "worktree", "add", "-b", "outside", outside)
+        (gate.CODE / "outside").symlink_to(outside)
         (gate.CODE / "personal/wait.sh").write_text("while :; do gh run list; done\n")
 
     @classmethod
