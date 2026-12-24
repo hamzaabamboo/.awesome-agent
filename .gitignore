@@ -48,6 +48,10 @@ shared/AGENTS.md
 *.local.json
 *.pid
 conductor/setup_state.json
+conductor/analysis/
+conductor/handoffs/
+conductor/release-guy-trial/
+conductor/discovery/*.json
 gha-creds-*.json
 
 # Test artifacts

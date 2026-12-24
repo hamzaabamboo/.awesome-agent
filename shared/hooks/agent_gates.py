@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Shared hook gates for Claude Code, Codex (`prompt|pretool|posttool|stop`) and Antigravity (`agy`).
 
-prompt    inject every installed skill the user names ($name or /name) and record it for the stop gate
-pretool   refuse delegate_task/Agent calls that miss the agent-usage side-thread route; remind once per
+prompt    inject the hard look-it-up rule on every user prompt, plus every installed skill the user names
+          ($name or /name), recorded for the stop gate
+pretool   remind once per
           mid-turn message (Claude queued_command) to reply first; load skills it names
 posttool  tell the agent to split a code file an edit grew past MAX_LINES
-stop      refuse to end a turn whose final message does not report each named skill
+stop      refuse to end a turn whose final message does not report each named skill, and refuse once to end
+          a question turn that ran no web lookup and cites no Sources line
 agy       Antigravity hooks.json adapter: PreInvocation injects skills and split notices, PostToolUse tracks
           file growth, Stop continues the loop while a named skill is unreported
 """
@@ -14,7 +16,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 HOME = Path.home()
@@ -30,12 +31,29 @@ CODE_EXT = {
 SKIP_PARTS = {"node_modules", "dist", "build", "vendor", ".venv", "venv", "__pycache__", ".next", "generated"}
 SKILL_TOKEN = re.compile(r"(?:^|[\s(\[{\"'])[$/]([a-z][a-z0-9:_-]{1,63})(?=$|[\s)\]}\"'`.,;:!?])", re.MULTILINE)
 EXPANDED = re.compile(r"<command-name>/([a-z0-9:_-]+)</command-name>")
-NOT_USER = re.compile(r"\s*(?:Delegated task \S+ \(|<task-notification)")
-USAGE_STATE = HOME / ".config/agent-usage/state.json"
+NOT_USER = re.compile(r"\s*(?:Delegated task (?:node:|\"[^\n]{1,300}\" \[\w+\])|<task-notification)")
+HANDOFF_ITEM = re.compile(r"^\[Historical (\w+);[^\n]*\]\n", re.M)
+HANDOFF_RUN = re.compile(r"\brun=run:\S*?:ordinal:(\d+)")
+NOT_USER_ITEM = re.compile(r"^\[T3 Code: [^\]]*not the user")
 USAGE_SCRIPT = HOME / ".agents/skills/agent-usage/scripts/agent_usage.py"
-USAGE_MAX_AGE = 3600
-DEFAULT_SIDE = ("claude-sonnet-5-5", "medium")
-SIDE_ROUTE = re.compile(r"side (\S+) (\S+)")
+ACCOUNTS = HOME / ".config/agent-usage/accounts.json"
+
+RESEARCH_RULE = (
+    "Look facts up in the user's references, the project's docs and data, and the live web instead of memory; "
+    "label anything unsourced as unknown. Read supplied files in full and other sources only where needed, retry a failed search another way, and "
+    "stop when each part of the question has a good source."
+)
+QUESTION = re.compile(r"\?|^\s*(?:why|what|how|is|are|does|do|did|can|could|should|which|where|when|who)\b", re.I)
+BRIEF_CHARS = 1200
+SOURCES_LINE = re.compile(r"^\W*sources?\W*:", re.I | re.M)
+WEB_TOOLS = {"WebSearch", "WebFetch", "web_search", "web_fetch"}
+WEB_COMMAND = re.compile(r"\bagent-browser\b|\bcurl\b[^\n]*https?://")
+RESEARCH_BLOCK = (
+    "HARD RULE: look it up. This turn answers a question without any web lookup and without a Sources line. "
+    "Research the subject now (WebSearch, WebFetch or the browser), or, when the answer rests only on local state, "
+    "add a Sources: line naming the exact files, logs or tool results it rests on. Do not answer from memory."
+)
+DIRECT_REPLY = "send_to_user"
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add|Update) File: (.+)$", re.MULTILINE)
 
 
@@ -91,19 +109,61 @@ def emit(obj):
     print(json.dumps(obj))
 
 
+def retain_skills(state, names):
+    state["turn_skills"] = list(dict.fromkeys(state.get("turn_skills", []) + names))
+
+
+def user_words(text):
+    items = list(HANDOFF_ITEM.finditer(text))
+    if not items:
+        return text
+    kept, run = {}, None
+    for item, following in zip(items, items[1:] + [None]):
+        started = HANDOFF_RUN.search(item.group(0))
+        run = started.group(1) if started else run
+        body = text[item.end():following.start() if following else len(text)]
+        if item.group(1) != "user":
+            body = body.partition("\nUser message:\n")[2]
+        if body and not NOT_USER_ITEM.match(body):
+            kept.setdefault(run, []).append(body)
+    return "\n".join([text[:items[0].start()]] + kept.get(run, []))
+
+
+def asks_question(text):
+    text = text or ""
+    if len(text) > BRIEF_CHARS:
+        lines = [line for line in text.splitlines() if line.strip()]
+        text = "\n".join([lines[0], lines[-1]]) if lines else ""
+    return bool(QUESTION.search(text))
+
+
+def needs_maintenance(text):
+    try:
+        pattern = json.loads(ACCOUNTS.read_text()).get("maintenance")
+        return bool(pattern and re.search(pattern, text or "", re.I))
+    except (OSError, ValueError, AttributeError, TypeError, re.error):
+        return False
+
+
 def on_prompt(payload, state):
     text = payload.get("prompt")
     if isinstance(text, str) and NOT_USER.match(text):
         return
+    text = user_words(text) if isinstance(text, str) else text
     expanded = set(EXPANDED.findall(text or ""))
     leading = re.match(r"\s*/([a-z0-9:_-]+)", text or "")
     if leading:
         expanded.add(leading.group(1))
-    names = named_skills(text)
-    state["turn_skills"] = names
+    names = list(dict.fromkeys(named_skills(text) + sorted(name for name in expanded if skill_file(name))))
+    retain_skills(state, names)
+    state["turn_question"] = state.get("turn_question", False) or asks_question(text)
     pending = [name for name in names if name not in expanded]
-    if pending:
-        emit({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": skill_context(pending)}})
+    usage = current_route(maintenance=needs_maintenance(text))
+    route = usage["routing"] if usage else "Use personal defaults."
+    state["routing_error"] = usage.get("error") if usage else None
+    notice = f"Model selection only. Keep work and parallelism unchanged. {route}"
+    context = notice + "\n" + RESEARCH_RULE + ("\n\n" + skill_context(pending) if pending else "")
+    emit({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}})
 
 
 def tail_records(path, marker):
@@ -125,16 +185,19 @@ def tail_records(path, marker):
             yield record
 
 
-def has_text(record):
+def answers_user(record):
     content = (record.get("message") or {}).get("content")
     return isinstance(content, list) and any(
-        isinstance(b, dict) and b.get("type") == "text" and str(b.get("text", "")).strip() for b in content
+        isinstance(b, dict) and (
+            b.get("type") == "text" and str(b.get("text", "")).strip()
+            or b.get("type") == "tool_use" and str(b.get("name", "")).endswith(DIRECT_REPLY)
+        ) for b in content
     )
 
 
 def unanswered_steers(path):
     for record in tail_records(path, (b"queued_command", b'"assistant"')):
-        if record.get("type") == "assistant" and not record.get("isSidechain") and has_text(record):
+        if record.get("type") == "assistant" and not record.get("isSidechain") and answers_user(record):
             break
         attachment = record.get("attachment")
         if (
@@ -151,53 +214,29 @@ def unanswered_steers(path):
             yield record.get("uuid") or attachment.get("source_uuid") or text, text
 
 
-def side_route():
+def current_route(*, maintenance=False):
     try:
-        if not USAGE_STATE.exists() or time.time() - USAGE_STATE.stat().st_mtime > USAGE_MAX_AGE:
-            subprocess.run([sys.executable, str(USAGE_SCRIPT), "--no-colab"], capture_output=True, timeout=8)
-        match = SIDE_ROUTE.search(json.loads(USAGE_STATE.read_text())["routing"])
-        return (match.group(1), match.group(2)) if match else DEFAULT_SIDE
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
-        return DEFAULT_SIDE
-
-
-def option_values(options):
-    if isinstance(options, dict):
-        return {str(key): value for key, value in options.items()}
-    if isinstance(options, list):
-        return {item.get("id"): item.get("value") for item in options if isinstance(item, dict)}
-    return {}
-
-
-def route_violation(tool, tool_input):
-    model, effort = side_route()
-    provider = "codex" if model.startswith("gpt-") else "claudeAgent" if model.startswith("claude-") else "antigravity"
-    effort_key = "reasoningEffort" if provider == "codex" else "effort"
-    target = {"providerInstanceId": provider, "model": model, "options": [{"id": effort_key, "value": effort}]}
-    fix = f"Retry with target {json.dumps(target)}."
-    if tool.endswith("delegate_task"):
-        given = tool_input.get("target") or {}
-        values = option_values(given.get("options"))
-        given_effort = values.get("reasoningEffort", values.get("effort"))
-        if given.get("model") == model and given_effort == effort:
-            return None
-        return (f"Side-thread route is {model} effort {effort} (agent-usage); this delegate_task asks for "
-                f"{given.get('model') or 'the inherited model'} effort {given_effort or 'inherited'}. {fix}")
-    if tool == "Agent":
-        if provider == "claudeAgent" and tool_input.get("model") == model.split("-")[1] and tool_input.get("subagent_type") != "fork":
-            return None
-        return (f"Side-thread route is {model} effort {effort} (agent-usage); a native Agent subagent cannot run "
-                f"it at that effort. Use mcp__t3-code__delegate_task (mode 'wait' if you need the result now). {fix}")
-    return None
+        command = [sys.executable, str(USAGE_SCRIPT), "--route-only", "--json"]
+        if maintenance:
+            command.append("--maintenance")
+        check = subprocess.run(command,
+                               capture_output=True, timeout=8, check=True)
+        result = json.loads(check.stdout)
+        if not isinstance(result, dict) or not isinstance(result.get("routing"), str) or not all(
+            isinstance(result.get(key), dict) and result[key] for key in ("targets", "verdicts")
+        ):
+            raise ValueError("Invalid routing response")
+        return result
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        failure = type(error).__name__
+        return {"error": failure, "targets": {}, "verdicts": {}, "routing": (
+            f"Routing check failed ({failure}). Preserve the current model and continue the task. "
+            "Inspect the checker failure and report it to the user with the next recovery action. "
+            "Quota routing is unresolved until the checker succeeds."
+        )}
 
 
 def on_pretool(payload, state):
-    tool = str(payload.get("tool_name") or "")
-    tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
-    violation = route_violation(tool, tool_input) if tool == "Agent" or tool.endswith("delegate_task") else None
-    if violation:
-        emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": violation}})
-        return
     path = payload.get("transcript_path")
     if not isinstance(path, str) or not os.path.isfile(path):
         return
@@ -207,16 +246,21 @@ def on_pretool(payload, state):
     if not pending:
         return
     state["reminded"] = [key for key, _ in steers]
-    reason = (
-        "The user sent a message mid-turn. Answer it now in visible reply text, in order, before any tool "
-        "call: start with 'YES CHEF', then what it changes and what you do next. Thinking is invisible to the "
-        "user; an answer written only in thinking is no answer. Record any corrected requirement. Then retry "
-        "the tool; this reminder fires once per message."
-    )
     pending.reverse()
     names = list(dict.fromkeys(name for _, text in pending for name in named_skills(text)))
     if names:
-        state["turn_skills"] = list(dict.fromkeys(state.get("turn_skills", []) + names))
+        retain_skills(state, names)
+    if str(payload.get("tool_name") or "").endswith(DIRECT_REPLY):
+        if names:
+            emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": skill_context(names)}})
+        return
+    reason = (
+        "The user sent a message mid-turn. Answer it now, in order, before any other tool call: start with "
+        "'YES CHEF', then what it changes and what you do next. Use the send_to_user tool when you have it, because "
+        "text before a tool call can reach the user only as a rewritten summary; otherwise write visible text. "
+        "Record any corrected requirement. Then retry the tool; this reminder fires once per message."
+    )
+    if names:
         reason += "\n\n" + skill_context(names)
     emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}})
 
@@ -264,9 +308,10 @@ def split_message(oversized):
 
 def unreported_message(missing):
     return (
-        "The user named these skills this turn and your final message does not report them: " + ", ".join(missing)
+        "The user named these skills this turn and your final message lacks individual results for " + ", ".join(missing)
         + ". Execute each one's remaining required steps now, then rewrite the final message reporting each "
-        "skill by name with the steps executed and any unmet gate."
+        "skill on its own line with the steps executed and any unmet gate. Check the requested outcome "
+        "in the affected artifact. A setting or task-record change alone cannot prove behavior."
     )
 
 
@@ -293,25 +338,99 @@ def missing_reports(names, message):
     for name in names:
         token = rf"(?<![\w:-]){re.escape(name)}(?![\w-]|:[\w-])"
         reports = [line for line in (message or "").splitlines() if re.search(token, line)]
-        if not reports or all(re.search(r"\b(skipped|omitted)\b", line, re.I) for line in reports):
+        if not any(individual_result(line, names) for line in reports):
             missing.append(name)
     return missing
 
 
+def individual_result(line, names):
+    if re.search(r"\b(skipped|omitted)\b", line, re.I):
+        return False
+    matched = 0
+    for name in sorted(names, key=len, reverse=True):
+        line, count = re.subn(rf"(?<![\w:-]){re.escape(name)}(?![\w-]|:[\w-])", " ", line)
+        matched += bool(count)
+    if matched != 1:
+        return False
+    words = re.findall(r"\w+", line.lower())
+    return any(word not in {"and", "done", "executed", "applied", "completed", "loaded", "ran",
+                            "verified", "passed", "skipped", "omitted", "used"} for word in words)
+
+
+CODEX_WEB = {"web_search_call", "web_search_end"}
+
+
+def codex_kind(record):
+    payload = record.get("payload")
+    return (record.get("type"), payload.get("type")) if isinstance(payload, dict) else (record.get("type"), None)
+
+
+def is_turn_start(record):
+    if codex_kind(record) == ("event_msg", "user_message"):
+        return True
+    if record.get("type") != "user" or record.get("isSidechain") or record.get("isMeta"):
+        return False
+    content = (record.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return not content.startswith("Stop hook feedback")
+    return isinstance(content, list) and not any(
+        isinstance(b, dict) and b.get("type") == "tool_result" for b in content
+    )
+
+
+def turn_researched(path):
+    if not isinstance(path, str) or not os.path.isfile(path):
+        return False
+    for record in tail_records(path, (b'"tool_use"', b'"user"', b'"user_message"', b"web_search")):
+        if is_turn_start(record):
+            return False
+        if codex_kind(record)[1] in CODEX_WEB:
+            return True
+        content = (record.get("message") or {}).get("content")
+        if record.get("type") != "assistant" or not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            name = str(block.get("name", ""))
+            command = str((block.get("input") or {}).get("command", ""))
+            if name in WEB_TOOLS or "preview_" in name or WEB_COMMAND.search(command):
+                return True
+    return False
+
+
 def on_stop(payload, state):
+    if state.get("routing_error"):
+        usage = current_route()
+        state["routing_error"] = usage.get("error") if usage else None
     if payload.get("stop_hook_active"):
+        state.pop("turn_skills", None)
+        state.pop("turn_question", None)
+        if state.get("routing_error"):
+            emit({"systemMessage": f"Routing check failed ({state['routing_error']}); recovery remains unresolved."})
         return
     names = state.get("turn_skills") or []
     message = payload.get("last_assistant_message")
     if not isinstance(message, str) or not message.strip():
         message = last_assistant_text(payload.get("transcript_path"))
-    if not names or not isinstance(message, str):
+    if not isinstance(message, str):
         return
-    missing = missing_reports(names, message)
+    reasons = []
+    if state.get("routing_error") and not re.search(r"routing check failed", message, re.I):
+        reasons.append(
+            f"Routing check failed ({state['routing_error']}). Report this unresolved failure and the "
+            "recovery action in the final reply. Continue the requested task on the current model."
+        )
+    missing = missing_reports(names, message) if names else []
     if missing:
-        emit({"decision": "block", "reason": unreported_message(missing)})
+        reasons.append(unreported_message(missing))
     else:
         state["turn_skills"] = []
+    question = state.pop("turn_question", False)
+    if question and not SOURCES_LINE.search(message) and not turn_researched(payload.get("transcript_path")):
+        reasons.append(RESEARCH_BLOCK)
+    if reasons:
+        emit({"decision": "block", "reason": "\n\n".join(reasons)})
 
 
 def agy_paths(payload):
@@ -340,7 +459,8 @@ def on_agy(payload, state):
         text = payload.get("lastUserInput")
         if isinstance(text, str) and text != state.get("agy_last_input"):
             state["agy_last_input"] = text
-            state["turn_skills"] = named_skills(text)
+            retain_skills(state, named_skills(text))
+            steps.append(RESEARCH_RULE)
             if state["turn_skills"]:
                 steps.append(skill_context(state["turn_skills"]))
         if state.get("agy_split"):

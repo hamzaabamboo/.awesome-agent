@@ -37,7 +37,42 @@ test_prompt_unification() {
     export PROJECT_TEMP_DIR="$HOME_MOCK/.build"
     export AGENTS_MD="$AGENTS_FILE"
 
+    mkdir -p "$HOME_MOCK/.claude-linked/projects" "$HOME_MOCK/.claude/skills/own-skill" "$HOME_MOCK/.claude-second/skills/own-skill"
+    ln -s "$HOME_MOCK/.claude/skills" "$HOME_MOCK/.claude-linked/skills"
+    echo primary > "$HOME_MOCK/.claude/skills/own-skill/SKILL.md"
+    echo second > "$HOME_MOCK/.claude-second/skills/own-skill/SKILL.md"
+    echo '{"own":true}' > "$HOME_MOCK/.claude-second/settings.json"
+    echo '{}' > "$HOME_MOCK/.claude/settings.json"
+    mkdir -p "$HOME_MOCK/.claude-second/projects" "$HOME_MOCK/.claude-browser/Default" "$HOME_MOCK/.agents/skills" "$HOME_MOCK/.claude/skills"
+    ln -s "$HOME_MOCK/.build/skills/removed-skill" "$HOME_MOCK/.agents/skills/removed-skill"
+    ln -s "../../.agents/skills/removed-skill" "$HOME_MOCK/.claude/skills/removed-skill"
+
     $SYNC_SCRIPT --yes
+
+    if [ ! -L "$HOME_MOCK/.claude-second/CLAUDE.md" ] || [ ! -e "$HOME_MOCK/.claude-second/skills/real-testing-evidence/SKILL.md" ]; then
+        echo "FAIL: second Claude config home was not linked"
+        exit 1
+    fi
+
+    if [ "$(cat "$HOME_MOCK/.claude/skills/own-skill/SKILL.md")" != primary ] || [ "$(cat "$HOME_MOCK/.claude-second/skills/own-skill/SKILL.md")" != second ]; then
+        echo "FAIL: sync replaced a real skill folder"
+        exit 1
+    fi
+
+    if [ ! -L "$HOME_MOCK/.claude-second/settings.json" ] || [ "$(cat "$HOME_MOCK"/.claude-second/settings.json.before-sync-*)" != '{"own":true}' ]; then
+        echo "FAIL: sync did not keep the second home's own settings"
+        exit 1
+    fi
+
+    if [ "$(ls -A "$HOME_MOCK/.claude-browser")" != "Default" ]; then
+        echo "FAIL: sync wrote into a .claude-* folder that is not a Claude config home"
+        exit 1
+    fi
+
+    if [ -L "$HOME_MOCK/.agents/skills/removed-skill" ] || [ -L "$HOME_MOCK/.claude/skills/removed-skill" ]; then
+        echo "FAIL: links to a removed skill were left behind"
+        exit 1
+    fi
 
     if [ ! -L "$HOME_MOCK/.claude/CLAUDE.md" ]; then
         echo "FAIL: Claude prompt is not a symlink"
@@ -199,6 +234,32 @@ test_prompt_unification() {
     fi
 }
 
+test_failed_remote_install() {
+    cat > "$HOME_MOCK/installer.sh" <<'EOF'
+#!/bin/bash
+mkdir -p "$TARGET_ROOT/.agents/skills/new-remote"
+printf '%s\n' '---' 'name: new-remote' '---' > "$TARGET_ROOT/.agents/skills/new-remote/SKILL.md"
+ln -sfn "../../.agents/skills/new-remote" "$TARGET_ROOT/.claude/skills/new-remote"
+exit 7
+EOF
+    chmod +x "$HOME_MOCK/installer.sh"
+
+    local status=0
+    SKIP_REMOTE_SKILLS_INSTALL=false REMOTE_SKILLS_INSTALLER="$HOME_MOCK/installer.sh" $SYNC_SCRIPT --yes || status=$?
+    if [ "$status" -ne 7 ]; then
+        echo "FAIL: sync returned $status for a failed remote install, expected 7"
+        exit 1
+    fi
+
+    for path in .claude-second/skills/new-remote/SKILL.md .claude-second/commands .gemini/config/skills/new-remote/SKILL.md; do
+        if [ ! -e "$HOME_MOCK/$path" ]; then
+            echo "FAIL: one sync did not deliver $path"
+            exit 1
+        fi
+    done
+}
+
 test_prompt_unification
+test_failed_remote_install
 
 echo "Prompt unification tests passed"

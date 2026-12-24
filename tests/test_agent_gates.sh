@@ -8,6 +8,20 @@ trap 'rm -rf "$work"' EXIT
 export HOME="$work/home"
 export AGENT_GATES_STATE="$work/state"
 mkdir -p "$HOME/.claude/skills/demo-skill" "$HOME/.agents/skills/other-skill" "$work/src"
+mkdir -p "$HOME/.agents/skills/agent-usage/scripts"
+cat > "$HOME/.agents/skills/agent-usage/scripts/agent_usage.py" <<'PY'
+import json
+import os
+import sys
+
+mode = os.environ.get("ROUTE_TEST_MODE", "success")
+if mode == "error":
+    sys.exit(1)
+if mode == "malformed":
+    print("invalid")
+else:
+    print(json.dumps({"routing": "Use maintenance route" if "--maintenance" in sys.argv else "Use test route", "targets": {"main": {}}, "verdicts": {"codex": "OK"}}))
+PY
 printf -- '---\nname: demo-skill\n---\nDEMO BODY\n' > "$HOME/.claude/skills/demo-skill/SKILL.md"
 printf -- '---\nname: other-skill\n---\nOTHER BODY\n' > "$HOME/.agents/skills/other-skill/SKILL.md"
 failures=0
@@ -17,6 +31,7 @@ expect() {
     local name="$1" want="$2" got="$3"
     case "$want" in
         empty) [ -z "$got" ] && return ;;
+        ruleonly) case "$got" in *"Look facts up in the user's references"*) case "$got" in *'## Skill'*) ;; *) return ;; esac ;; esac ;;
         *) case "$got" in *"$want"*) return ;; esac ;;
     esac
     echo "FAIL: $name want '$want', got '${got:0:160}'"
@@ -26,15 +41,53 @@ json() { python3 -c 'import json,sys; print(json.dumps(dict(zip(sys.argv[1::2], 
 
 expect prompt_injects_dollar "DEMO BODY" "$(run prompt "$(json session_id s1 prompt 'fix it $demo-skill now')")"
 expect prompt_injects_agents_root "OTHER BODY" "$(run prompt "$(json session_id s1b prompt 'use /other-skill please')")"
-expect prompt_skips_unknown empty "$(run prompt "$(json session_id s2 prompt 'cost is $5 and see /usr/bin')")"
-expect prompt_skips_code_mention empty "$(run prompt "$(json session_id s4 prompt 'the `$demo-skill` cap is too high')")"
+expect prompt_injects_research_rule ruleonly "$(run prompt "$(json session_id s2r prompt 'fix the setlist labels')")"
+expect prompt_skips_unknown ruleonly "$(run prompt "$(json session_id s2 prompt 'cost is $5 and see /usr/bin')")"
+expect prompt_skips_code_mention ruleonly "$(run prompt "$(json session_id s4 prompt 'the `$demo-skill` cap is too high')")"
 expect prompt_skips_delegated_result empty "$(run prompt "$(json session_id s5 prompt 'Delegated task node:x (Test) in child thread t [completed]: use $demo-skill')")"
+expect prompt_skips_titled_delegated_result empty "$(run prompt "$(json session_id s5b prompt 'Delegated task "Review: push $demo-skill" [completed] in child thread thread:x (…1): done')")"
+expect prompt_skips_failed_delegated_result empty "$(run prompt "$(json session_id s5d prompt 'Delegated task "Fix $demo-skill" [failed] (…2f18): stopped')")"
+expect prompt_keeps_user_delegation ruleonly "$(run prompt "$(json session_id s5c prompt 'Delegated task results look wrong, check them')")"
 expect prompt_skips_task_notification empty "$(run prompt "$(json session_id s6 prompt '<task-notification>done $demo-skill</task-notification>')")"
-expect prompt_skips_leading_slash empty "$(run prompt "$(json session_id s3 prompt '/demo-skill go')")"
+expect prompt_skips_leading_slash ruleonly "$(run prompt "$(json session_id s3 prompt '/demo-skill go')")"
+expect prompt_route_without_pattern "Use test route" "$(run prompt "$(json session_id m1 prompt 'water the plants')")"
+mkdir -p "$HOME/.config/agent-usage"
+printf '%s' '{"managed":"demo","maintenance":"water the"}' > "$HOME/.config/agent-usage/accounts.json"
+expect prompt_route_with_pattern "Use maintenance route" "$(run prompt "$(json session_id m2 prompt 'Water the plants')")"
+expect prompt_route_no_match "Use test route" "$(run prompt "$(json session_id m3 prompt 'read the plants')")"
+rm "$HOME/.config/agent-usage/accounts.json"
 expect stop_blocks_unreported '"decision": "block"' "$(run stop "$(json session_id s1 last_assistant_message 'Done.')")"
 expect stop_passes_reported empty "$(run stop "$(json session_id s1 last_assistant_message 'demo-skill: steps 3/3 done.')")"
 expect stop_cleared_after_pass empty "$(run stop "$(json session_id s1 last_assistant_message 'Done.')")"
 expect stop_no_skills empty "$(run stop "$(json session_id s9 last_assistant_message 'Done.')")"
+q="$work/q.jsonl"
+qp() { python3 -c 'import json,sys; d={"session_id":sys.argv[2],"transcript_path":sys.argv[1]}; d.update(dict(zip(sys.argv[3::2], sys.argv[4::2]))); print(json.dumps(d))' "$q" "$@"; }
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"are skills self-learning?"}}' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"grep -r learn ."}}]}}' > "$q"
+run prompt "$(json session_id r1 prompt 'are skills self-learning?')" >/dev/null
+expect stop_blocks_unresearched_question 'HARD RULE: look it up' "$(run stop "$(qp r1 last_assistant_message 'No.')")"
+run prompt "$(json session_id r2 prompt 'are skills self-learning?')" >/dev/null
+expect stop_passes_sources_line empty "$(run stop "$(qp r2 last_assistant_message $'No.\nSources: shared/hooks/agent_gates.py')")"
+run prompt "$(json session_id r3 prompt 'fix the labels')" >/dev/null
+expect stop_passes_non_question empty "$(run stop "$(qp r3 last_assistant_message 'Fixed.')")"
+printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"WebSearch","input":{"query":"x"}}]}}' >> "$q"
+run prompt "$(json session_id r4 prompt 'what is new?')" >/dev/null
+expect stop_passes_web_researched empty "$(run stop "$(qp r4 last_assistant_message 'This.')")"
+run prompt "$(json session_id r5 prompt 'why?')" >/dev/null
+run stop "$(qp r5 last_assistant_message 'Because.')" >/dev/null
+expect stop_research_once empty "$(run stop "$(qp r5 last_assistant_message 'Because.')")"
+brief="Role: builder. $(printf 'Follow the contract. %.0s' {1..80})"
+run prompt "$(json session_id r8 prompt "$brief"$'\nThis view answers "what needs me?".\nReport the files.')" >/dev/null
+expect stop_passes_quoted_question_in_brief empty "$(run stop "$(qp r8 last_assistant_message 'Built.')")"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"next"}}' >> "$q"
+run prompt "$(json session_id r9 prompt "$brief"$'\nWhich of these is right?')" >/dev/null
+expect stop_blocks_long_question 'HARD RULE: look it up' "$(run stop "$(qp r9 last_assistant_message 'The first.')")"
+cx="$work/cx.jsonl"
+printf '%s\n' '{"type":"event_msg","payload":{"type":"user_message","message":"what changed?"}}' '{"type":"response_item","payload":{"type":"web_search_call","status":"completed","action":{"type":"search","query":"x"}}}' > "$cx"
+run prompt "$(json session_id r6 prompt 'what changed?')" >/dev/null
+expect stop_passes_codex_web_search empty "$(run stop "$(python3 -c 'import json,sys;print(json.dumps({"session_id":"r6","transcript_path":sys.argv[1],"last_assistant_message":"This."}))' "$cx")")"
+printf '%s\n' '{"type":"event_msg","payload":{"type":"user_message","message":"why?"}}' '{"type":"response_item","payload":{"type":"function_call","name":"shell"}}' > "$cx"
+run prompt "$(json session_id r7 prompt 'why?')" >/dev/null
+expect stop_blocks_codex_unresearched 'HARD RULE: look it up' "$(run stop "$(python3 -c 'import json,sys;print(json.dumps({"session_id":"r7","transcript_path":sys.argv[1],"last_assistant_message":"Because."}))' "$cx")")"
 expect stop_hook_active empty "$(run stop '{"session_id":"s3","stop_hook_active":true,"last_assistant_message":"x"}')"
 
 transcript="$work/t.jsonl"
@@ -57,6 +110,15 @@ printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"ty
 expect pretool_answered_steer empty "$(run pretool "$(tp)")"
 printf '%s\n' '{"type":"attachment","uuid":"u4","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"fourth"}}' >> "$transcript"
 expect pretool_new_steer '"permissionDecision": "deny"' "$(run pretool "$(tp)")"
+printf '%s\n' '{"type":"attachment","uuid":"u5","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"fifth"}}' >> "$transcript"
+expect pretool_allows_direct_reply empty "$(run pretool "$(tp tool_name mcp__t3-code__send_to_user)")"
+expect pretool_after_direct_reply empty "$(run pretool "$(tp)")"
+printf '%s\n' '{"type":"attachment","uuid":"u6","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"sixth"}}' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"mcp__t3-code__send_to_user","input":{"message":"YES CHEF"}}]}}' >> "$transcript"
+expect pretool_direct_reply_counts empty "$(run pretool "$(tp)")"
+printf '%s\n' '{"type":"attachment","uuid":"u7","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"seventh /demo-skill"}}' >> "$transcript"
+direct="$(run pretool "$(tp tool_name mcp__t3-code__send_to_user)")"
+expect pretool_direct_reply_loads_skill "DEMO BODY" "$direct"
+case "$direct" in *'"deny"'*) echo "FAIL: direct reply was denied"; failures=$((failures + 1)) ;; esac
 
 python3 -c 'print("x = 1\n" * 499, end="")' > "$work/src/small.py"
 python3 -c 'print("x = 1\n" * 501, end="")' > "$work/src/big.py"
@@ -87,6 +149,19 @@ expect agy_stop_reported '{}' "$(run agy "$(agy '{"hookEventName":"PreInvocation
 
 expect bad_json empty "$(run stop 'not json')"
 expect bad_mode empty "$(run nope '{}')"
+
+export ROUTE_TEST_MODE=error
+expect routing_failure_visible 'Routing check failed (CalledProcessError)' "$(run prompt ' {"session_id":"route-error","prompt":"continue"}')"
+expect routing_failure_report_required 'Routing check failed' "$(run stop '{"session_id":"route-error","last_assistant_message":"Done."}')"
+expect routing_failure_loop_guard_visible 'Routing check failed' "$(run stop '{"session_id":"route-error","stop_hook_active":true,"last_assistant_message":"Done."}')"
+expect routing_failure_reported empty "$(run stop '{"session_id":"route-error","last_assistant_message":"Routing check failed. Checking the executable path while work continues."}')"
+expect routing_report_keeps_unresolved_visible 'Routing check failed' "$(run stop '{"session_id":"route-error","stop_hook_active":true,"last_assistant_message":"Routing check failed. Checking the executable path while work continues."}')"
+export ROUTE_TEST_MODE=malformed
+expect routing_malformed_visible 'Routing check failed (JSONDecodeError)' "$(run prompt '{"session_id":"route-malformed","prompt":"continue"}')"
+unset ROUTE_TEST_MODE
+expect routing_same_turn_recovery empty "$(run stop '{"session_id":"route-malformed","last_assistant_message":"Checker recovered."}')"
+expect routing_recovered 'Use test route' "$(run prompt '{"session_id":"route-malformed","prompt":"continue"}')"
+expect routing_recovery_clears_error empty "$(run stop '{"session_id":"route-malformed","last_assistant_message":"Done."}')"
 
 if [ "$failures" -gt 0 ]; then
     echo "FAIL: $failures agent_gates case(s)"

@@ -43,6 +43,8 @@ sys.exit(0 if any(normalize(entry.get("source", "")) == repo for entry in skills
 PY
 }
 
+FAILED=()
+
 while IFS= read -r entry <&3; do
     if [ -z "$entry" ]; then
         continue
@@ -89,12 +91,18 @@ while IFS= read -r entry <&3; do
     fi
 
     if [ "$SKILLS_RUNNER" = "bun" ]; then
-        bun x --bun skills@latest add "${args[@]}"
+        bun x --bun skills@latest add "${args[@]}" || true
     else
-        npx --yes skills@latest add "${args[@]}"
+        npx --yes skills@latest add "${args[@]}" || true
     fi
     if ! is_installed "$repo" "$skill"; then
         echo "Remote skill installation incomplete: $entry" >&2
-        exit 1
+        FAILED+=("$entry")
     fi
 done 3< "$REMOTE_SKILLS_FILE"
+
+if [ "${#FAILED[@]}" -gt 0 ]; then
+    printf 'Remote skill installation incomplete for %d entries:\n' "${#FAILED[@]}" >&2
+    printf '  %s\n' "${FAILED[@]}" >&2
+    exit 1
+fi

@@ -39,8 +39,12 @@ The CLI needs ADC auth and no telemetry: run it as `DO_NOT_TRACK=1 ~/.local/bin/
 - `colab ssh` needs a local SSH public key; without one, launch detached jobs from a short `colab exec -f` script that calls `subprocess.Popen("nohup ... &", shell=True)`.
 - faster-whisper/CTranslate2 on the CUDA 13 runtime (checked 2026-12-19): install `nvidia-cublas-cu12 'nvidia-cudnn-cu12==9.*'` and start the job with `LD_LIBRARY_PATH=/usr/local/lib/python3.13/dist-packages/nvidia/cublas/lib:/usr/local/lib/python3.13/dist-packages/nvidia/cudnn/lib`; pin `'av>=15,<17'` or decode_audio fails on `metadata_errors`. kotoba-whisper-v2.0-faster dumps core with `word_timestamps=True`; use it for text only.
 - `colab exec` gives up after 30 s without output: pass `--timeout N`, or detach the job and poll its log.
+- A `colab exec` call cut off by its timeout reports no failure, and the next download returns the output of the previous run. Delete the old output before starting, end the log with an exit marker, and check that the result covers the current inputs.
 - Large single uploads and downloads time out (seen from about 10 MB): send files one by one, retry, and leave out of the download anything already on the Mac.
 - Pack archives on the Mac with `COPYFILE_DISABLE=1 tar ...`; otherwise `._` files land next to every file and break globs.
+- No T4 because another thread holds it: `colab new -s NAME --high-mem` gives 8 CPU cores and 50 GB. OpenVINO with `PERFORMANCE_HINT: THROUGHPUT` ran an ONNX speaker model 1.8 times faster there than onnxruntime in 8 processes, with equal output (measured 2026-12-23).
+- A poll can fail with a local `RuntimeError: Connection was lost.` while the remote job is fine. Decide that a job crashed from its own log, not from a traceback in the poll output.
+- `pkill` can leave a detached job running and using cores. Kill it by PID and confirm with `ps` before starting the next one.
 - `colab stop -s NAME`: release the VM.
 
 ## Shared account rules

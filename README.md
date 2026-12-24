@@ -14,11 +14,11 @@ A repo-managed prompt and local-skill layer for Claude Code, Codex, Antigravity,
 ### `shared/`
 - `shared/core_profile.md`: Canonical persona and operating rules.
 - `shared/skill_system.md`: `skills.sh` usage policy.
-- `shared/AGENTS.md`: Generated unified prompt for Claude, Codex, Antigravity, and Hermes. Not tracked: `meta/sync.sh` renders it per machine.
+- `shared/AGENTS.md`: Generated unified prompt for Claude, Codex and Antigravity. Not tracked: `meta/sync.sh` renders it per machine.
 - `shared/routes/`: Routing detail read on demand. `shared/machines/<hostname>.md`: rules for one machine; private ones go in `<hostname>.local.md`, which is ignored.
 - `shared/local-skills/`: Repo-local custom skills only.
 - `shared/remote-skills.txt`: Remote skill repos that should be installed via `skills.sh`.
-- `shared/wrappers/`: Repo-managed executable wrappers linked into `~/.local/bin`.
+- `shared/wrappers/`: Executable wrappers. Sync does not link them; the call in `meta/sync.sh` is commented out.
 
 ### `meta/`
 - `meta/sync.sh`: Builds local skills, renders `shared/AGENTS.md`, installs remote `skills.sh` entries from `shared/remote-skills.txt`, and syncs the shared prompt/skill layer.
@@ -67,7 +67,7 @@ Use `repo`, `repo|skill`, or `repo|skill|agent` lines. `agent` is passed to `npx
 
 ## Harness regression checks
 
-Run `bash meta/check-harness.sh` for serial installer, sync, prompt, preservation and evaluator checks with telemetry disabled and thread caps.
+Run `bash meta/check-harness.sh` for installer, sync, prompt, preservation and evaluator checks with telemetry disabled and thread caps. Suites run 3 at a time (`HARNESS_JOBS` changes that) and the Node suite runs alone at the end. A failing suite prints the end of its log.
 
 For cross-agent experiments, `python3 meta/harness_eval.py prepare <run-name>` creates a fresh local fixture. Give only its task file to the candidate agent. Then run `python3 meta/harness_eval.py grade <run-name> --output <report.json>` independently. Missing actions, altered protected files, malformed outputs, premature exits and runtime mutations fail the gate. The workspace is not an OS sandbox; use only trusted agents. Experiments never operate on live automations.
 
@@ -83,7 +83,7 @@ An optional `--contract` on prepare creates an experimental task contract. It is
 
 ### Agent wrappers
 
-Wrappers in `shared/wrappers/` are linked into `~/.local/bin` by sync. The `claude` wrapper runs Claude Code with `ANTHROPIC_BASE_URL=http://127.0.0.1:47821` when the proxy is reachable. When it is unavailable, the wrappers execute the original CLI directly with its existing configuration. Set `PXPIPE_DISABLE=1` to bypass it.
+Sync does not link the wrappers in `shared/wrappers/`; link one into `~/.local/bin` by hand to use it. The `claude` wrapper runs Claude Code with `ANTHROPIC_BASE_URL=http://127.0.0.1:47821` when the proxy is reachable. When it is unavailable, the wrappers execute the original CLI directly with its existing configuration. Set `PXPIPE_DISABLE=1` to bypass it.
 
 ## Behavior
 
@@ -91,10 +91,9 @@ Running `meta/sync.sh`:
 
 1. Renders `shared/AGENTS.md` from `shared/core_profile.md`, `shared/skill_system.md` and the matching `shared/machines/` files.
 2. Normalizes local skills into `.build/skills`, symlinks `~/.agent/skills` to that build, and links each repo-local skill into `~/.agents/skills` without replacing global skills.
-3. Registers `~/.agents/skills` as Hermes's external skill directory and installs the unified prompt as Hermes's additive `agent.system_prompt` when Hermes is installed.
-4. Links repo-local skills into `~/.claude/skills` and links `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, and `~/.codex/AGENTS.md` to the shared prompt.
+3. Registers `~/.agents/skills` as Hermes's external skill directory when Hermes is installed.
+4. Links repo-local skills into `~/.claude/skills`, removes skill links whose target is gone, and links `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, and `~/.codex/AGENTS.md` to the shared prompt.
 5. Replaces `~/.claude/commands` and `~/.claude/rules` links that are not managed by this repo before syncing the shared global setup.
 6. Installs every remote skill entry from `shared/remote-skills.txt`.
-7. Links repo-managed wrappers into `~/.local/bin`.
-8. Writes the `com.awesome-agent.pxpipe` LaunchAgent plist.
-9. Replaces the managed prompt targets and repo-owned local skill links.
+7. Gives every other Claude config home (`~/.claude-*` with a `projects` folder or `.claude.json`) the same prompt, settings, hooks, commands and skills. Real files already there are kept as `<name>.before-sync-<time>`; skill folders that are not links stay as they are.
+8. Replaces the managed prompt targets and repo-owned local skill links.

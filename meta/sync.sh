@@ -9,7 +9,7 @@ CORE_PROFILE="$PROJECT_ROOT/shared/core_profile.md"
 SKILL_SYSTEM="$PROJECT_ROOT/shared/skill_system.md"
 AGENT_SKILLS_BLOCK="$PROJECT_ROOT/shared/agent_skills.md"
 AGENTS_MD="${AGENTS_MD:-$PROJECT_ROOT/shared/AGENTS.md}"
-REMOTE_SKILLS_INSTALLER="$PROJECT_ROOT/meta/install-remote-skills.sh"
+REMOTE_SKILLS_INSTALLER="${REMOTE_SKILLS_INSTALLER:-$PROJECT_ROOT/meta/install-remote-skills.sh}"
 BUILD_ROOT="${PROJECT_TEMP_DIR:-$PROJECT_ROOT/.build}"
 BUILD_SKILLS_DIR="$BUILD_ROOT/skills"
 VERBOSE=false
@@ -84,11 +84,23 @@ reset_dir() {
 link_path() {
     local source="$1"
     local target="$2"
-    run mkdir -p "$(dirname "$target")"
+    if [ -L "$target" ] && [ "$(readlink "$target")" = "$source" ]; then
+        return 0
+    fi
+    run mkdir -p "${target%/*}"
     if [ -e "$target" ] || [ -L "$target" ]; then
         run rm -rf "$target"
     fi
     run ln -s "$source" "$target"
+}
+
+link_keeping_original() {
+    local source="$1"
+    local target="$2"
+    if [ -e "$target" ] && [ ! -L "$target" ]; then
+        run mv "$target" "$target.before-sync-$(date +%Y%m%d%H%M%S)"
+    fi
+    link_path "$source" "$target"
 }
 
 clean_broken_symlinks() {
@@ -147,7 +159,7 @@ install_remote_skills() {
 
     if [ ! -x "$REMOTE_SKILLS_INSTALLER" ]; then
         echo "Remote skills installer not found: $REMOTE_SKILLS_INSTALLER" >&2
-        exit 1
+        return 1
     fi
 
     if [ "$DRY_RUN" = true ]; then
@@ -275,7 +287,7 @@ sync_agents_skill_links() {
     find "$BUILD_SKILLS_DIR" -mindepth 1 -maxdepth 1 -type d | sort | while read -r skill_dir; do
         local skill_name
         local target
-        skill_name="$(basename "$skill_dir")"
+        skill_name="${skill_dir##*/}"
         target="$agents_skills/$skill_name"
 
         if [ -e "$target" ] && [ ! -L "$target" ]; then
@@ -302,7 +314,7 @@ sync_relative_skill_links() {
     find -L "$source_root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' | sort | while read -r skill_dir; do
         local skill_name
         local target
-        skill_name="$(basename "$skill_dir")"
+        skill_name="${skill_dir##*/}"
         target="$skills_root/$skill_name"
 
         if [ -e "$target" ] && [ ! -L "$target" ]; then
@@ -310,11 +322,18 @@ sync_relative_skill_links() {
             continue
         fi
 
-        if [ -L "$target" ]; then
-            run rm -f "$target"
-        fi
+        link_path "$link_prefix/.agents/skills/$skill_name" "$target"
+    done
+}
 
-        run ln -s "$link_prefix/.agents/skills/$skill_name" "$target"
+prune_broken_skill_links() {
+    local root
+    for root in "$TARGET_ROOT/.agents/skills" "$TARGET_ROOT/.claude/skills" "$TARGET_ROOT/.gemini/config/skills"; do
+        [ -d "$root" ] || continue
+        find "$root" -mindepth 1 -maxdepth 1 -type l ! -exec test -e {} \; -print | while read -r broken_link; do
+            log "Removing broken skill link: $broken_link"
+            run rm -f "$broken_link"
+        done
     done
 }
 
@@ -328,17 +347,26 @@ sync_claude_extra_config_dirs() {
     for dir in "$TARGET_ROOT"/.claude-*/; do
         dir="${dir%/}"
         [ -d "$dir" ] && [ ! -L "$dir" ] || continue
-        link_path "$AGENTS_MD" "$dir/CLAUDE.md"
+        [ -d "$dir/projects" ] || [ -f "$dir/.claude.json" ] || continue
+        link_keeping_original "$AGENTS_MD" "$dir/CLAUDE.md"
         for name in settings.json hooks commands; do
-            [ -e "$primary/$name" ] && link_path "$primary/$name" "$dir/$name"
+            [ -e "$primary/$name" ] && link_keeping_original "$primary/$name" "$dir/$name"
         done
+        if [ -L "$dir/skills" ]; then
+            log "Preserving linked skills folder: $dir/skills"
+            continue
+        fi
         run mkdir -p "$dir/skills"
         for entry in "$dir"/skills/*; do
             [ -L "$entry" ] && [ ! -e "$entry" ] && run rm -f "$entry"
         done
         for entry in "$primary"/skills/*; do
-            name="$(basename "$entry")"
+            name="${entry##*/}"
             [ "$name" = synced ] && continue
+            if [ -e "$dir/skills/$name" ] && [ ! -L "$dir/skills/$name" ]; then
+                log "Preserving existing skill: $dir/skills/$name"
+                continue
+            fi
             link_path "$entry" "$dir/skills/$name"
         done
     done
@@ -517,10 +545,8 @@ for agent in gemini claude; do
 done
 
 sync_claude_skill_links
-sync_antigravity_skill_links
 
 link_path "$AGENTS_MD" "$TARGET_ROOT/.claude/CLAUDE.md"
-sync_claude_extra_config_dirs
 link_path "$AGENTS_MD" "$TARGET_ROOT/.gemini/GEMINI.md"
 
 if [ "$SKILLS_ONLY" = false ]; then
@@ -538,7 +564,16 @@ link_path "$PROJECT_ROOT/shared/hooks/antigravity-hooks.json" "$TARGET_ROOT/.gem
 if [ "$SKILLS_ONLY" = false ]; then
     clean_legacy_skill_links
 fi
-install_remote_skills
+remote_status=0
+install_remote_skills || remote_status=$?
+sync_antigravity_skill_links
+prune_broken_skill_links
+sync_claude_extra_config_dirs
+
+if [ "$remote_status" -ne 0 ]; then
+    echo "Local sync finished, but the remote skill install failed." >&2
+    exit "$remote_status"
+fi
 
 echo "---"
 echo "Sync complete."
