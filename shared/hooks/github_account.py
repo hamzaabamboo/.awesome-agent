@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """PreToolUse gate that keeps GitHub work under ~/code on the owner's personal account."""
+import functools
 import json
 import os
 import re
@@ -13,12 +14,12 @@ from heavy_jobs import ASSIGNMENT, HEREDOC, MAX_DEPTH, script_text, segments, sk
 ACCOUNT = "hamzaabamboo"
 SSH_HOST = "gh-personal"
 CODE = Path.home() / "code"
-TOKEN_FOR = re.compile(r"gh\s+auth\s+token\s+(?:-h\s+\S+\s+)?(?:-u|--user)[ =]?([\w-]+)")
+TOKEN_FOR = re.compile(r"gh\s+auth\s+token\b[^;&|()`\n]*?\s(?:-u|--user)[ =]?([\w-]+)")
 TOKEN_SET = re.compile(r"\bGH_TOKEN=")
 TOKEN_KEPT = re.compile(r"\bexport\s+(?:\w+=\S*\s+)*GH_TOKEN\b")
 VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
 OVERRIDE = re.compile(r"\bGITHUB_ACCOUNT_OK=[\w-]+")
-SUBSTITUTED = re.compile(r"(?:\$\(|`)\s*((?:[^\s\"'`()]*/)?gh(?:[ \t]+[^\s\"'`()|;&]+)+)")
+SUBSTITUTED = re.compile(r"(?<!\\)(?:\$\(|`)\s*((?:[^\s\"'`()]*/)?gh(?:[ \t]+[^\s\"'`()|;&]+)+)")
 WORK_URL = re.compile(r"(?:ssh://)?git@github\.com[:/]|https://(?:[^/@]*@)?github\.com/", re.I)
 PUSH_VALUES = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 GIT_VALUES = {"--git-dir", "--work-tree", "--namespace", "--exec-path"}
@@ -39,6 +40,7 @@ REASONS = {
 }
 
 
+@functools.lru_cache(maxsize=None)
 def git(folder, *args):
     try:
         return subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=3).stdout.strip()
@@ -60,11 +62,22 @@ def default_remote(folder):
     return next(filter(None, (git(folder, "config", "--get", key) for key in keys)), "origin")
 
 
-def is_work_push(words, folder, owned):
+def enter(folder, path):
+    unknown = path == "-" or "$" in path or "`" in path
+    return folder if unknown else os.path.join(folder, os.path.expanduser(path))
+
+
+def new_remote(words):
+    rest = words[words.index("remote") + 1:] if "remote" in words else []
+    named = [word for word in rest[1:] if not word.startswith("-")]
+    return {named[0]: named[1]} if rest[:1] in (["add"], ["set-url"]) and len(named) > 1 else {}
+
+
+def is_work_push(words, folder, owned, remotes):
     rest, rewrites, helpers = words[1:], [], []
     while rest and rest[0].startswith("-"):
         if rest[0] == "-C" and len(rest) > 1:
-            folder = os.path.join(folder, os.path.expanduser(rest[1]))
+            folder = enter(folder, rest[1])
         elif rest[0] == "-c" and len(rest) > 1:
             rewrites += ["-c", rest[1]] if rest[1].lower().startswith("url.") else []
             helpers += [rest[1]] if rest[1].lower().startswith("credential.") else []
@@ -77,6 +90,7 @@ def is_work_push(words, folder, owned):
         remote = arguments[0]
         break
     remote = remote or named or default_remote(folder)
+    remote = remotes.get(remote, remote)
     if re.search(r"[:/]", remote):
         url = git(folder, *rewrites, "ls-remote", "--get-url", remote) or remote
     else:
@@ -120,13 +134,13 @@ def find_problem(command, folder, owned=False, depth=0):
         parts = list(segments(command))
     except ValueError:
         return ""
-    values, folders = {"HOME": str(Path.home())}, [folder]
+    values, folders, remotes = {"HOME": str(Path.home())}, [folder], {}
     for words in parts:
         folders = folders[:words.depth + 1] + [folders[-1]] * (words.depth + 1 - len(folders))
         words = [expand(word, values) for word in words]
         values.update(word.split("=", 1) for word in words if ASSIGNMENT.match(word) and "$" not in word)
-        if len(words) == 2 and words[0] == "cd":
-            folders[-1] = os.path.join(folders[-1], os.path.expanduser(words[1]))
+        if len(words) == 2 and words[0] in {"cd", "pushd"}:
+            folders[-1] = enter(folders[-1], words[1])
         folder, gh, plain = folders[-1], gh_words(words), strip_prefixes(words)
         found = gh_problem(gh, owned) if gh else ""
         if not found and gh and single_use and gh_problem(gh, False):
@@ -134,8 +148,10 @@ def find_problem(command, folder, owned=False, depth=0):
             owned = kept or single_use > 0
         if found == "login" or found and under_code(folder):
             return found
-        if plain and os.path.basename(plain[0]) == "git" and "push" in plain and is_work_push(plain, folder, owned):
-            return "push"
+        if plain and os.path.basename(plain[0]) == "git":
+            remotes.update(new_remote(plain))
+            if "push" in plain and is_work_push(plain, folder, owned, remotes):
+                return "push"
         if depth < MAX_DEPTH:
             script = script_text(words, folder, written)
             found = find_problem(script, folder, owned, depth + 1) if script else ""

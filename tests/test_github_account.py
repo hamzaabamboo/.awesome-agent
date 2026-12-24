@@ -21,7 +21,7 @@ REMOTES = {
 }
 CASES = {
     "gh": [
-        "gh run rerun 1 --failed", "cd /tmp; cd CODE/personal && gh api user", 'echo "$(gh api user)"', "x=$(gh pr list | head -1)",
+        "gh run rerun 1 --failed", "cd /tmp; cd CODE/personal && gh api user", 'echo "$(gh api user)"', "x=$(gh pr list | head -1)", "diff <(gh api a) b", "gh pr list 2>&1 | tail -1", "cat < a.txt | gh api -",
         "printf '%s' 'a b'; echo \"runs: $(gh run list --commit \"$(git rev-parse main)\" --json id)\"", 'echo "`gh api user`"',
         "GH_TOKEN=$(gh auth token -u Tanyawat-Arsaga) gh api user", "cat a.txt | xargs -I{} gh run view {}", "bash -c 'gh pr create'",
         "bash wait.sh", "until gh run view 1; do sleep 3; done", "/opt/homebrew/bin/gh repo view", "gh secret set A --org b < f",
@@ -37,6 +37,13 @@ CASES = {
         "git push git@github.com:a/b.git main", MINE + "git -C CODE/work-ssh push",
         "git -C CODE/work-ssh push -o ci.skip origin main", "git -C CODE/fork push", "git -C CODE/outside push",
         REWRITE + "-C CODE/https push", "git -C ../work-ssh push",
+        *(f"cd CODE/work-ssh && {push}" for push in (
+            "git push 2>&1 | tail -3", "git push -q 2>&1", "git push --force-with-lease 2>&1 | tail -2", "git push >/dev/null 2>&1",
+            "git push > /tmp/log 2>&1", "git push 2>/dev/null", "git push &>/dev/null", "git push>/tmp/log", "2>&1 git push",
+            "git add -A && git commit -m x && git push 2>&1 | tail -5", 'cd "$(git rev-parse --show-toplevel)" && git push origin main',
+            "cd $(git rev-parse --show-toplevel) && git push", "git push origin main 2>&1")),
+        "cd CODE/work-ssh 2>/dev/null && git push origin main", "pushd CODE/work-ssh >/dev/null; git push",
+        "git remote add new git@github.com:a/b.git && git push -u new main",
     ],
     "": [
         MINE + "gh api user", 'T=$(gh auth token -u hamzaabamboo); GH_TOKEN="$T" gh api user', MINE + "bash wait.sh", "gh auth status",
@@ -44,7 +51,10 @@ CASES = {
         MINE + "git -C CODE/https push origin main", REWRITE + "-C CODE/work-ssh push origin main", "git commit -m 'gh api push'",
         'git commit -m "use gh api here"', "grep -rn 'gh run' .", "echo 'run $(gh api user) later'", "cat > a.md <<'X'\n$(gh api user)\nX", "cat > a.md <<'X'\ngh api user\nX", "ls ~/.config/gh",
         "cd /tmp && gh api user", "GITHUB_ACCOUNT_OK=Tanyawat-Arsaga gh pr list", "git stash push -m x", "ssh host 'uptime'",
-        "cd CODE/../elsewhere; gh pr list", "cd /tmp; (cd CODE/personal && ls); gh api user", "gh version", "gh help pr", HELPER + "-C CODE/https push",
+        "cd CODE/../elsewhere; gh pr list", "cd /tmp; (cd CODE/personal && ls); gh api user", "gh version", "gh help pr", "git push 2>&1 | tail -3", "git push origin main > /tmp/log 2>&1",
+        'git commit -m "use \\`gh pr create\\` here"', 'git commit -m "run \\`gh auth login --web\\` and \\$(gh api user)"',
+        "cd CODE/work-ssh; git remote set-url origin git@gh-personal:a/b.git && git push origin main 2>&1",
+        "export GH_TOKEN=$(gh auth token --hostname github.com --user hamzaabamboo); gh api user", "echo 'a > b'; diff <(cat a) <(cat b)", HELPER + "-C CODE/https push",
         "git push gh-personal:a/b.git", REWRITE + "push git@github.com:a/b.git main", "for r in a b; do " + ONCE + "gh api $r; done",
         "gp() { " + ONCE + 'gh "$@"; }; gp api a; gp api b', "git log --grep push",
     ],

@@ -37,6 +37,7 @@ Path(folder.name, "dev.sh").write_text("exec npx turbo run dev\n")
 Path(folder.name, "loop.sh").write_text("bash loop.sh\n")
 
 DENY = [
+    "npx tsc 2>&1 | tail -5", "npx tsc>log", "npx tsc &> log", "2>&1 npm test", "npm run build > log 2>&1", "bash 2>/dev/null app/check.sh",
     "bash app/check.sh", "cd app && ./check.sh", "bash app/check.sh | tail -3", "cd app; bash outer.sh", "bash -lc 'cd app && npm test'",
     "npx turbo run build", "turbo build --filter web", "npx nx run-many -t test", "nx run-many --targets=lint,build", "nx run web:build",
     "nx build web", "pnpm -r build", "pnpm -r test", "pnpm -w build", "npx turbo run lint test:unit", "vite --config a.ts build --outDir x",
@@ -54,6 +55,7 @@ ALLOW = [
     "grep -rn '' tsc", "grep -c ';' jest", "xcodebuild -version", "xcodebuild -list", "npx playwright test --list",
     "npx jest --listTests", "npx vitest --watch=true", "tools=(tsc vitest)", "case $x in\ntsc) echo a;;\nesac",
     "cat > a.md <<\\EOF\nnpx tsc\nEOF", "npm run test -- -w", "# npx tsc", "cat > a <<X\n" + "\n" * 20000,
+    "cat a > tsc", "echo x >tsc", "npm run dev > build 2>&1", "cat <<< tsc", "ls 2> jest",
     "npx turbo run dev", "pnpm turbo run dev --filter=web", "bash dev.sh", "npx nx run-many -t serve", "ng serve --configuration test",
     "npx vite preview --outDir build", "pnpm -w add -D vitest", "pnpm -r add jest", "turbo run lint", "npx nx run-many -t lint",
     "nx run web:serve", "turbo run dev --filter build",

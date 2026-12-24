@@ -11,7 +11,8 @@ HEAVY = Path(__file__).resolve().parents[2] / "meta/heavy"
 HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*\\?(['\"]?)([\w.-]+)\1([^\n]*)\n(?:.*?\n)??[ \t]*\2(?=\n|$)", re.S)
 TOKEN = re.compile(
     r"'(?P<single>[^']*)'|\"(?P<double>(?:\\.|[^\"\\])*)\"|\\(?P<escaped>.)|(?P<separator>[;&|()\n])"
-    r"|[ \t\r]+|(?P<plain>[^\s;&|()'\"\\]+)|(?P<stray>.)", re.S)
+    r"|[ \t\r]+|(?P<plain>[^\s;&|()'\"\\<>]+|[<>](?=\())|(?P<stray>.)", re.S)
+REDIRECT = re.compile(r"(?:\d+|&)?(?:<<<|<>|>>|>\||[<>]&?)(?!\()[ \t]*")
 ARRAY = re.compile(r"\w+\+?=")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 SHELL_WORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "command", "exec", "nohup"}
@@ -57,7 +58,14 @@ class Words(list):
 def segments(command):
     text = HEREDOC.sub(r"\3\n", command).replace("\\\n", " ")
     words, word, position, depth, array = Words(), None, 0, 0, False
+    target = False
     while position < len(text):
+        redirect = REDIRECT.match(text, position) if word is None or text[position] in "<>&" else None
+        if redirect:
+            if word is not None and not target and not array:
+                words.append(word)
+            word, target, position = None, True, redirect.end()
+            continue
         match = TOKEN.match(text, position)
         if word is None and match["plain"] and match["plain"].startswith("#"):
             position = text.find("\n", position)
@@ -74,8 +82,9 @@ def segments(command):
         separator = match["separator"]
         if separator == "(" and word and ARRAY.fullmatch(word):
             array = True
-        elif word is not None and not array:
+        elif word is not None and not array and not target:
             words.append(word)
+        target = target and word is None and not separator
         word = None
         if array:
             array = separator != ")"
@@ -85,7 +94,7 @@ def segments(command):
             if depth >= 0:
                 yield words
             words, depth = Words(), max(depth, 0)
-    if word is not None:
+    if word is not None and not target:
         words.append(word)
     words.depth = depth
     yield words
