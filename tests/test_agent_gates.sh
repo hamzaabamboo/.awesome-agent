@@ -166,6 +166,21 @@ expect routing_same_turn_recovery empty "$(run stop '{"session_id":"route-malfor
 expect routing_recovered 'Use test route' "$(run prompt '{"session_id":"route-malformed","prompt":"continue"}')"
 expect routing_recovery_clears_error empty "$(run stop '{"session_id":"route-malformed","last_assistant_message":"Done."}')"
 
+# The user's decisions per project. Claude gets them from memory_notes.py, so its share here stays empty.
+mkdir -p "$HOME/.awesome-agent/memory"
+printf '# shop\n\n- Prices include tax.\n' > "$HOME/.awesome-agent/memory/shop.md"
+in_shop() { json session_id "$1" cwd "$HOME/code/shop" transcript_path "$2" "${@:3}"; }
+codex="$work/codex.jsonl"
+echo '{"type":"event_msg"}' > "$codex"
+expect memory_reaches_codex 'Prices include tax.' "$(run prompt "$(in_shop d1 "$codex" prompt 'add a cart')")"
+expect memory_reaches_codex_worker 'Prices include tax.' "$(run prompt "$(in_shop d2 "$codex" prompt '[T3 Code: the agent in T3 thread "abc" sent this message, not the user.] add a cart')")"
+expect memory_told_once empty "$(run prompt "$(in_shop d2 "$codex" prompt '<task-notification>done</task-notification>')")"
+expect memory_quiet_after_tools empty "$(run posttool "$(in_shop d1 "$codex")")"
+echo '{"timestamp":"x","type":"compacted","payload":{}}' >> "$codex"
+expect memory_after_codex_compaction 'Prices include tax.' "$(run posttool "$(in_shop d1 "$codex")")"
+expect memory_after_codex_compaction_once empty "$(run posttool "$(in_shop d1 "$codex")")"
+expect memory_left_to_claude_hook empty "$(run posttool "$(in_shop d3 "$HOME/.claude/projects/x.jsonl")" | grep Prices || true)"
+
 if [ "$failures" -gt 0 ]; then
     echo "FAIL: $failures agent_gates case(s)"
     exit 1

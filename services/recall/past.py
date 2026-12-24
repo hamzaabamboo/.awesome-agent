@@ -17,6 +17,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import note
 from common import HOME, ROOTS, inside, project_folder, project_name, redact
 
 DB = Path(os.environ.get("PAST_DB", HOME / ".local/state/past/index.sqlite"))
@@ -234,18 +235,21 @@ def refresh_notes(db, projects):
             forget(db, "source = 'note' and ref = ?", path)
             db.execute("delete from mark where source=?", (path,))
     folders = None
-    for home in (".claude", ".claude-work"):
-        for path in (HOME / home / "projects").glob("*/memory/*.md"):
-            stamp = int(path.stat().st_mtime)
-            if path.name == "MEMORY.md" or mark(db, str(path)) == stamp:
-                continue
-            folders = folders or note_folders()
-            place = path.parts[-3]
+    for path in (*note.NOTES.glob("*.md"), *(path for home in (".claude", ".claude-work")
+                                             for path in (HOME / home / "projects").glob("*/memory/*.md"))):
+        stamp = int(path.stat().st_mtime)
+        if path.name == "MEMORY.md" or mark(db, str(path)) == stamp:
+            continue
+        text = path.read_text(errors="replace")
+        if path.parent == note.NOTES:
+            name, text = text.partition("\n")[0].lstrip("# "), re.sub(r" <!--.*?-->", "", text)
+        else:
+            folders, place = folders or note_folders(), path.parts[-3]
             name = next((name for start, name in folders if place == start or place.startswith(start + "-")), None)
-            forget(db, "source = 'note' and ref = ?", str(path))
-            if name:
-                add(db, stamp, name, "note", str(path), path.read_text(errors="replace"))
-            mark(db, str(path), stamp)
+        forget(db, "source = 'note' and ref = ?", str(path))
+        if name:
+            add(db, stamp, name, "note", str(path), text)
+        mark(db, str(path), stamp)
 
 
 def refresh(db):

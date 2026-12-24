@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Shared hook gates for Claude Code, Codex (`prompt|pretool|posttool|stop`) and Antigravity (`agy`).
 
-prompt    inject the hard look-it-up rule on every user prompt, plus every installed skill the user names
-          ($name or /name), recorded for the stop gate
+prompt    inject the hard look-it-up rule on every user prompt, the user's decisions in this project that a
+          Codex session does not know yet, plus every installed skill the user names ($name or /name),
+          recorded for the stop gate
 pretool   remind once per
           mid-turn message (Claude queued_command) to reply first; load skills it names
 posttool  tell the agent to split a code file an edit grew past MAX_LINES
@@ -18,19 +19,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import memory_notes
+from skill_requests import EXPANDED, missing_reports, named_skills, skill_context, skill_file, unreported_message
+
 HOME = Path.home()
-SKILL_ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills", HOME / ".codex/skills"]
 STATE_DIR = Path(os.environ.get("AGENT_GATES_STATE", HOME / ".local/state/agent-gates"))
 TAIL_BYTES = 4 * 1024 * 1024
-INJECT_BYTES = 45000
 MAX_LINES = 500
 CODE_EXT = {
     ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sh", ".bash", ".go", ".rs", ".rb", ".swift",
     ".kt", ".java", ".vue", ".svelte", ".c", ".cc", ".cpp", ".h", ".hpp", ".cs", ".php", ".lua", ".scala",
 }
 SKIP_PARTS = {"node_modules", "dist", "build", "vendor", ".venv", "venv", "__pycache__", ".next", "generated"}
-SKILL_TOKEN = re.compile(r"(?:^|[\s(\[{\"'])[$/]([a-z][a-z0-9:_-]{1,63})(?=$|[\s)\]}\"'`.,;:!?])", re.MULTILINE)
-EXPANDED = re.compile(r"<command-name>/([a-z0-9:_-]+)</command-name>")
 NOT_USER = re.compile(
     r"\s*(?:Delegated task (?:node:|\"[^\n]{1,300}\" \[\w+\])|<task-notification|<cross-session-message\b|"
     r"\[T3 Code: [^\]\n]*not the user)"
@@ -60,24 +60,6 @@ DIRECT_REPLY = "send_to_user"
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add|Update) File: (.+)$", re.MULTILINE)
 
 
-def skill_file(name):
-    for root in SKILL_ROOTS:
-        path = root / name / "SKILL.md"
-        if path.is_file():
-            return path
-    return None
-
-
-def named_skills(text):
-    if not isinstance(text, str):
-        return []
-    found = []
-    for name in SKILL_TOKEN.findall(text):
-        if name not in found and skill_file(name):
-            found.append(name)
-    return found
-
-
 def load_state(session):
     try:
         return json.loads((STATE_DIR / f"{session}.json").read_text())
@@ -88,24 +70,6 @@ def load_state(session):
 def save_state(session, state):
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     (STATE_DIR / f"{session}.json").write_text(json.dumps(state))
-
-
-def skill_context(names):
-    parts, size = [], 0
-    for name in names:
-        path = skill_file(name)
-        body = path.read_text(errors="replace")
-        if size + len(body) > INJECT_BYTES:
-            parts.append(f"## Skill `{name}`\nRead {path} completely now; it was too large to inline.")
-            continue
-        size += len(body)
-        parts.append(f"## Skill `{name}` (base directory: {path.parent})\n\n{body}")
-    header = (
-        "The user named these skills: " + ", ".join(names) + ". Each is a mandatory request. Execute every "
-        "required step of each skill's procedure now, before other work. Your final message must report each "
-        "skill by name with the steps executed and any unmet gate."
-    )
-    return header + "\n\n" + "\n\n".join(parts)
 
 
 def emit(obj):
@@ -148,9 +112,17 @@ def needs_maintenance(text):
         return False
 
 
+def in_claude(payload):
+    """Claude gets the user's decisions from memory_notes.py itself."""
+    return "/.claude" in str(payload.get("transcript_path"))
+
+
 def on_prompt(payload, state):
     text = payload.get("prompt")
+    decided = "" if in_claude(payload) else memory_notes.told(payload)
     if isinstance(text, str) and NOT_USER.match(text):
+        if decided:
+            emit({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": decided}})
         return
     text = user_words(text) if isinstance(text, str) else text
     expanded = set(EXPANDED.findall(text or ""))
@@ -165,7 +137,7 @@ def on_prompt(payload, state):
     route = usage["routing"] if usage else "Use personal defaults."
     state["routing_error"] = usage.get("error") if usage else None
     notice = f"Model selection only. Keep work and parallelism unchanged. {route}"
-    context = notice + "\n" + RESEARCH_RULE + ("\n\n" + skill_context(pending) if pending else "")
+    context = "\n\n".join(filter(None, [notice + "\n" + RESEARCH_RULE, decided, skill_context(pending) if pending else ""]))
     emit({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}})
 
 
@@ -309,19 +281,14 @@ def split_message(oversized):
     )
 
 
-def unreported_message(missing):
-    return (
-        "The user named these skills this turn and your final message lacks individual results for " + ", ".join(missing)
-        + ". Execute each one's remaining required steps now, then rewrite the final message reporting each "
-        "skill on its own line with the steps executed and any unmet gate. Check the requested outcome "
-        "in the affected artifact. A setting or task-record change alone cannot prove behavior."
-    )
-
-
 def on_posttool(payload, state):
     oversized = oversized_files(edited_paths(payload), state)
     if oversized:
         emit({"decision": "block", "reason": split_message(oversized)})
+        return
+    decided = "" if in_claude(payload) else memory_notes.told(payload, only_after_compaction=True)
+    if decided:
+        emit({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": decided}})
 
 
 def last_assistant_text(path):
@@ -334,30 +301,6 @@ def last_assistant_text(path):
             if text.strip():
                 return text
     return None
-
-
-def missing_reports(names, message):
-    missing = []
-    for name in names:
-        token = rf"(?<![\w:-]){re.escape(name)}(?![\w-]|:[\w-])"
-        reports = [line for line in (message or "").splitlines() if re.search(token, line)]
-        if not any(individual_result(line, names) for line in reports):
-            missing.append(name)
-    return missing
-
-
-def individual_result(line, names):
-    if re.search(r"\b(skipped|omitted)\b", line, re.I):
-        return False
-    matched = 0
-    for name in sorted(names, key=len, reverse=True):
-        line, count = re.subn(rf"(?<![\w:-]){re.escape(name)}(?![\w-]|:[\w-])", " ", line)
-        matched += bool(count)
-    if matched != 1:
-        return False
-    words = re.findall(r"\w+", line.lower())
-    return any(word not in {"and", "done", "executed", "applied", "completed", "loaded", "ran",
-                            "verified", "passed", "skipped", "omitted", "used"} for word in words)
 
 
 CODEX_WEB = {"web_search_call", "web_search_end"}
@@ -403,6 +346,7 @@ def turn_researched(path):
 
 
 def on_stop(payload, state):
+    memory_notes.read_new()
     if state.get("routing_error"):
         usage = current_route()
         state["routing_error"] = usage.get("error") if usage else None
@@ -463,7 +407,7 @@ def on_agy(payload, state):
         if isinstance(text, str) and text != state.get("agy_last_input"):
             state["agy_last_input"] = text
             retain_skills(state, named_skills(text))
-            steps.append(RESEARCH_RULE)
+            steps += filter(None, [RESEARCH_RULE, memory_notes.told(payload)])
             if state["turn_skills"]:
                 steps.append(skill_context(state["turn_skills"]))
         if state.get("agy_split"):
@@ -475,6 +419,7 @@ def on_agy(payload, state):
             state["agy_split"] = list(dict.fromkeys(state.get("agy_split", []) + oversized))
         emit({})
     elif event == "Stop":
+        memory_notes.read_new()
         names = state.get("turn_skills") or []
         message = agy_final_text(payload.get("transcriptPath"))
         missing = missing_reports(names, message)

@@ -41,6 +41,8 @@ ralph-runner.log
 !public/**/*.svg
 
 # Local state / Config
+# What the user decided, per project. Private: this repository is public.
+/memory/
 shared/AGENTS.md
 .gemini/
 .claude/
