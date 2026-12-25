@@ -13,6 +13,7 @@ The user works through standing T3 sessions and calls each one a guy. Most messa
 - **Groups.** `General`, `Harness` and `Core` are pinned session groups. Every other session sits in the folder of its project and gets no group. No group icons.
 - **Several computers, one list.** The pinned groups are the same on every linked computer: same id, same name, taken from `t3_thread_list`. Look at `t3_environment_links` and pass its `environmentId`, or half of the sessions are missing. A name says the computer only when two guys do the same job: `MacBook harness guy`.
 - **No sweeps.** Nothing renames, groups, moves or settles sessions on a timer.
+- **Timers belong to guys.** Create a scheduled task from the session of the guy whose job it is, never from a one-off chat: every run reopens the chat it is bound to, even a settled one. Weekdays between 09:00 and 20:00, unless the user asked for another time. When a timer reopens a settled chat, let the right guy create the same timer in their own session, then switch the old one off.
 
 ## Who does what
 
