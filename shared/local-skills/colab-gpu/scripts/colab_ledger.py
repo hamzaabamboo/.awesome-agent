@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 import argparse
+import fcntl
 import glob
 import json
 import os
 import re
 import subprocess
+import time
 from datetime import datetime, timedelta, timezone
 
-CLI_HOME = os.path.expanduser("~/.config/colab-cli")
+CLI_HOME = os.path.expanduser(os.environ.get("COLAB_CLI_HOME", "~/.config/colab-cli"))
 HISTORY = os.path.join(CLI_HOME, "history")
 LEDGER = os.path.join(CLI_HOME, "usage-ledger.tsv")
+QUEUE = os.path.join(CLI_HOME, "queue.json")
+QUEUE_LOCK = os.path.join(CLI_HOME, "queue.lock")
+MAX_SLOTS = 3
+QUEUE_TTL = 6 * 3600
 COLAB = os.path.expanduser("~/.local/bin/colab")
 JST = timezone(timedelta(hours=9))
 
@@ -81,6 +87,51 @@ def report(days):
     snapshot("report")
 
 
+def load_queue():
+    try:
+        with open(QUEUE, encoding="utf-8") as handle:
+            items = json.load(handle)
+        cutoff = time.time() - QUEUE_TTL
+        return [i for i in items if isinstance(i, dict) and i.get("job") and i.get("ts", 0) >= cutoff]
+    except (OSError, ValueError):
+        return []
+
+
+def save_queue(items):
+    os.makedirs(CLI_HOME, exist_ok=True)
+    tmp = QUEUE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(items, handle, indent=1)
+    os.replace(tmp, QUEUE)
+
+
+def queue_cmd(action, job=None, owner="", active_override=None):
+    os.makedirs(CLI_HOME, exist_ok=True)
+    with open(QUEUE_LOCK, "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        items = load_queue()
+        if action == "join":
+            if not any(i["job"] == job for i in items):
+                items.append({"job": job, "owner": owner, "ts": time.time()})
+                save_queue(items)
+            pos = next(idx for idx, i in enumerate(items, 1) if i["job"] == job)
+            active = active_override if active_override is not None else colab_usage()[2]
+            ready = pos == 1 and active < MAX_SLOTS
+            print(f"job={job} position={pos}/{len(items)} active={active}/{MAX_SLOTS} status={'READY' if ready else 'WAIT'}")
+        elif action == "leave":
+            items = [i for i in items if i["job"] != job]
+            save_queue(items)
+            nxt = items[0]["job"] if items else "none"
+            print(f"left={job} next={nxt} remaining={len(items)}")
+        else:
+            active = active_override if active_override is not None else colab_usage()[2]
+            print(f"active={active}/{MAX_SLOTS} queued={len(items)}")
+            for idx, item in enumerate(items, 1):
+                age_m = int((time.time() - item["ts"]) // 60)
+                who = f" ({item['owner']})" if item.get("owner") else ""
+                print(f"  {idx}. {item['job']}{who} ({age_m}m)")
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -88,9 +139,18 @@ def main():
     snap.add_argument("label")
     rep = sub.add_parser("report")
     rep.add_argument("--days", type=float, default=1)
+    q = sub.add_parser("queue")
+    q.add_argument("action", choices=["join", "leave", "status"])
+    q.add_argument("job", nargs="?")
+    q.add_argument("--owner", default="")
+    q.add_argument("--active", type=int, default=None)
     args = parser.parse_args()
     if args.cmd == "snapshot":
         snapshot(args.label)
+    elif args.cmd == "queue":
+        if args.action in ("join", "leave") and not args.job:
+            parser.error(f"queue {args.action} requires a job name")
+        queue_cmd(args.action, args.job, args.owner, args.active)
     else:
         report(args.days)
 

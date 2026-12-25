@@ -49,5 +49,6 @@ The CLI needs ADC auth and no telemetry: run it as `DO_NOT_TRACK=1 ~/.local/bin/
 
 ## Shared account rules
 
-- A session you did not create belongs to another thread. Do not stop or reuse it. If it has been RUNNING for hours with no recent history events, report it to the user with its name and hours.
+- **3-runtime cap and turn order:** The account allows at most 3 concurrent runtimes. When 3/3 are active, register with `python3 scripts/colab_ledger.py queue join <job>` and stop/yield (`External blocker: Colab is full (3/3 runtimes active); queued at #<pos>.`) instead of polling every minute. Run `colab_ledger.py queue leave <job>` when releasing a slot or abandoning the wait.
+- **Do not judge idle state from CLI history:** A session you did not create belongs to another thread; never stop or reuse it. CLI history (`~/.config/colab-cli/history/`) does not record SSH traffic, so an empty or old history does not mean a `RUNNING` runtime is finished — check live remote activity (`ps` / `nvidia-smi`) or ask its owning thread before reporting it idle.
 - Upload only the inputs the job needs. Delete remote copies of the user's media before stopping when the job used private material.
