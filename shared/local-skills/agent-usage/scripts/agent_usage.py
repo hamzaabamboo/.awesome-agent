@@ -4,6 +4,8 @@ import glob
 import importlib.util
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import time
 from datetime import datetime, timedelta, timezone
@@ -22,6 +24,10 @@ CLAUDE_ACCOUNTS = {
     "default": (os.path.expanduser("~/.claude/projects"), os.path.join(STATE_DIR, "claude-token-cache.json")),
     "work": (os.path.expanduser("~/.claude-work/projects"), os.path.join(STATE_DIR, "claude-work-token-cache.json")),
 }
+AGY_CACHE = os.path.join(STATE_DIR, "antigravity.json")
+AGY_MAX_AGE = 1800
+AGY_REFRESH_AGE = 300
+AGY_TOKENS = ("jetski-standalone-oauth-token", "antigravity-oauth-token")
 COLAB_LEDGER = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "colab-gpu", "scripts", "colab_ledger.py")
 JST = timezone(timedelta(hours=9))
 TIERS = {
@@ -206,6 +212,85 @@ def claude_tokens(projects, cache_path):
     return totals
 
 
+def parse_agy_groups(groups, ts):
+    spans = {"5h": ("5h", 300), "weekly": ("weekly", 10080)}
+    pools = {}
+    for group in groups or []:
+        if not isinstance(group, dict):
+            continue
+        gname = str(group.get("name") or "").strip()
+        windows = {}
+        for bucket in group.get("buckets") or []:
+            if not isinstance(bucket, dict):
+                continue
+            spec = spans.get(str(bucket.get("window") or "").strip().lower())
+            if not spec:
+                continue
+            raw_reset = str(bucket.get("reset_time") or "").strip()
+            try:
+                reset_epoch = datetime.fromisoformat(raw_reset.replace("Z", "+00:00")).timestamp()
+                used = round(max(0.0, min(100.0, (1.0 - float(bucket["remaining_fraction"])) * 100.0)), 1)
+            except (ValueError, KeyError, TypeError):
+                continue
+            if reset_epoch > time.time():
+                windows[spec[0]] = pace(used, reset_epoch, spec[1])
+        if gname and windows:
+            pools[gname] = windows
+    primary = pools.get("Gemini Models") or next(iter(pools.values()), {})
+    return {"source": fmt(ts), "windows": primary, "pools": pools}
+
+
+def query_agy_groups():
+    agy = shutil.which("agy")
+    if not agy:
+        return None
+    cli_dir = os.path.expanduser("~/.gemini/antigravity-cli")
+    token = next((os.path.join(cli_dir, n) for n in AGY_TOKENS if os.path.isfile(os.path.join(cli_dir, n))), None)
+    with tempfile.TemporaryDirectory(prefix="agy_usage_") as td:
+        iso_home = os.path.join(td, "home")
+        iso_cli = os.path.join(iso_home, ".gemini", "antigravity-cli")
+        os.makedirs(iso_cli, exist_ok=True)
+        if token:
+            os.symlink(token, os.path.join(iso_cli, os.path.basename(token)))
+        keychains = os.path.expanduser("~/Library/Keychains")
+        if os.path.isdir(keychains):
+            os.makedirs(os.path.join(iso_home, "Library"), exist_ok=True)
+            os.symlink(keychains, os.path.join(iso_home, "Library", "Keychains"), target_is_directory=True)
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("ANTIGRAVITY_", "AGY_", "GEMINI_HOME", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"))}
+        env.update({"HOME": iso_home, "DO_NOT_TRACK": "1", "AGY_CLI_DISABLE_AUTO_UPDATE": "true"})
+        res = subprocess.run([agy, "-p", "/usage", "--output-format", "json"], cwd=td, env=env,
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=8)
+        if res.returncode != 0:
+            return None
+        data = json.loads(res.stdout)
+        return ((data.get("command") or {}).get("data") or {}).get("groups")
+
+
+def antigravity_limits(route_only=False):
+    max_age = AGY_MAX_AGE if route_only else AGY_REFRESH_AGE
+    snap = None
+    try:
+        with open(AGY_CACHE, encoding="utf-8") as handle:
+            snap = json.load(handle)
+        if time.time() - float(snap.get("ts", 0)) <= max_age:
+            return parse_agy_groups(snap.get("groups"), float(snap["ts"]))
+    except (OSError, ValueError, TypeError):
+        snap = None
+    if route_only:
+        return {"source": f"{fmt(float(snap['ts']))} (stale, ignored)", "windows": {}} if snap and snap.get("ts") else None
+    try:
+        groups = query_agy_groups()
+        if groups:
+            now = time.time()
+            os.makedirs(STATE_DIR, exist_ok=True)
+            save(AGY_CACHE, {"ts": now, "groups": groups})
+            return parse_agy_groups(groups, now)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        pass
+    return {"source": f"{fmt(float(snap['ts']))} (stale, ignored)", "windows": {}} if snap and snap.get("ts") else None
+
+
 def colab():
     if not os.path.exists(COLAB_LEDGER):
         return None
@@ -314,7 +399,7 @@ def main():
     args = parser.parse_args()
     managed = managed_account()
     accounts = [account for account in (managed, PERSONAL) if account]
-    states = {"codex": codex(), PERSONAL: claude_limits(PERSONAL)}
+    states = {"codex": codex(), PERSONAL: claude_limits(PERSONAL), "antigravity": antigravity_limits(route_only=args.route_only)}
     if managed:
         states[managed] = claude_limits(managed)
     tokens = {} if args.route_only else {name: claude_tokens(*paths) for name, paths in CLAUDE_ACCOUNTS.items()
@@ -335,7 +420,8 @@ def main():
     routing = "; ".join(f"{role} {t['model']} {next(iter(t['options'].values()))} @{t['providerInstanceId']}"
                         for role, t in targets.items())
     result = {"checked": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"), "codex": states["codex"],
-              "claude": states[PERSONAL], "work": states.get(managed), "claude_tokens": tokens, "colab": colab_state, "verdicts": verdicts,
+              "claude": states[PERSONAL], "work": states.get(managed), "antigravity": states["antigravity"],
+              "claude_tokens": tokens, "colab": colab_state, "verdicts": verdicts,
               "targets": targets, "routing": routing, "maintenance": args.maintenance, "drain": order}
     os.makedirs(STATE_DIR, exist_ok=True)
     save(os.path.join(STATE_DIR, "route.json") if args.route_only else STATE, result)

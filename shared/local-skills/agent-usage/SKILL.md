@@ -15,6 +15,7 @@ Sources, all local:
 - Codex: the `rate_limits` record in the newest `~/.codex/sessions` rollouts (tail only, no conversation content).
 - Claude limits: `~/.config/agent-usage/<providerInstanceId>.json`, written by the Claude Code status line on each render. T3 and SDK sessions do not render a status line, so this can be stale or missing; the report prints its age, and a snapshot older than one hour is ignored (Claude reads as unknown) so a stale percentage never moves routing.
 - Claude burn: approximate non-cache-read and cache-read tokens summed from `usage` fields in each Claude home’s project logs over the last 5 hours and 7 days, cached incrementally in `claude-token-cache.json`.
+- Antigravity: live `agy -p "/usage" --output-format json` in an isolated `HOME` (symlinking only the CLI OAuth token), cached in `~/.config/agent-usage/antigravity.json` (5 min refresh on full checks; 30 min cache-only on `--route-only`).
 - Colab: `colab usage` through the `colab-gpu` ledger module.
 
 Per window the verdict compares percent used with percent of the window elapsed: `OK` when used is at most elapsed + 10, `AHEAD` above that, `STOP` at 90% used or when the provider reports the limit reached.
