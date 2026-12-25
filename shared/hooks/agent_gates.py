@@ -111,10 +111,18 @@ def asks_question(text):
     return bool(QUESTION.search(text))
 
 
-def needs_maintenance(text):
+def needs_maintenance(text, cwd=""):
     try:
-        pattern = json.loads(ACCOUNTS.read_text()).get("maintenance")
-        return bool(pattern and re.search(pattern, text or "", re.I))
+        cfg = json.loads(ACCOUNTS.read_text())
+        pattern = cfg.get("maintenance")
+        if pattern and re.search(pattern, text or "", re.I):
+            return True
+        personal = cfg.get("personal_projects") or []
+        parts = set(Path(cwd).parts) if cwd else set()
+        return any(
+            (isinstance(p, str) and (p in parts or (cwd and re.search(p, cwd, re.I))))
+            for p in personal
+        )
     except (OSError, ValueError, AttributeError, TypeError, re.error):
         return False
 
@@ -140,7 +148,7 @@ def on_prompt(payload, state):
     retain_skills(state, names)
     state["turn_question"] = state.get("turn_question", False) or asks_question(text)
     pending = [name for name in names if name not in expanded]
-    usage = current_route(maintenance=needs_maintenance(text))
+    usage = current_route(maintenance=needs_maintenance(text, payload.get("cwd") or ""))
     route = usage["routing"] if usage else "Use personal defaults."
     state["routing_error"] = usage.get("error") if usage else None
     notice = f"Model selection only. Keep work and parallelism unchanged. {route}"

@@ -39,7 +39,7 @@ A question that `recall`, `find_code` or one lookup answers gets its answer righ
 
 ### Sessions guy
 
-1. Take the set from the order. "All" is every session that is not settled, without you. Workers count only when the order names them.
+1. Take the set from the order. "All" is every session that is not settled, without you. Workers count only when the order names them. Never move personal, job-search, freelance or other outside-work sessions onto an organization-managed account, even under a drain or "all" order; leave them on a personal or other eligible account.
 2. An order that names its target and its change is carried out at once: model and effort with `t3_thread_configure`, stop with `t3_thread_interrupt`, start again with a short `t3_thread_send`. Read `routes/coordination.md` before a model change; the new model counts from the next turn, so interrupt and continue a running session only when the order says now.
 3. Read every session back and answer with one table: name, state, model, what changed. Say which ones did not change and why.
 
