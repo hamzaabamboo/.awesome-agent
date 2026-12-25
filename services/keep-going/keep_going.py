@@ -356,15 +356,19 @@ def load_state(db, now):
     try:
         state = json.loads(STATE.read_text())
         moment(state["enabled_at"]), state["threads"].items(), state["hosts"].items()
-        return state
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        state = {"enabled_at": stamp(now), "threads": {}, "hosts": {}}
+        state = {"enabled_at": stamp(now), "threads": {}, "hosts": {}, "lost": True}
         save_state(state)
-        target = messenger(db, state, [], now)
-        if target:
-            send(target, f"{FROM}Pass this on to the user in one line and do nothing else about it: the list of continued sessions was lost, "
-                         f"so sessions that stopped before {now.astimezone():%H:%M} today are not continued by themselves.")
-        return state
+    target = messenger(db, state, [], now) if state.get("lost") else None
+    if target:
+        del state["lost"]
+        save_state(state)
+        since = moment(state["enabled_at"]).astimezone()
+        if send(target, f"{FROM}Pass this on to the user in one line and do nothing else about it: the list of continued sessions was lost, "
+                        f"so sessions that stopped before {since:%Y-%m-%d %H:%M} are not continued by themselves.") is False:
+            state["lost"] = True
+            save_state(state)
+    return state
 
 
 def main():

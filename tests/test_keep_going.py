@@ -383,9 +383,12 @@ class KeepGoing(unittest.TestCase):
 
     def test_a_damaged_state_starts_from_now_and_is_reported(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(kg, "STATE", Path(folder) / "state.json"), \
-                mock.patch.object(kg, "send") as send:
+                mock.patch.object(kg, "send", return_value=False) as send:
             kg.STATE.write_text('{"threads"')
-            state = kg.load_state(self.db, after(5))
+            kg.load_state(self.db, after(5))
+            send.reset_mock()
+            send.return_value = True
+            state = kg.load_state(self.db, after(7))
             self.assertEqual(state["enabled_at"], kg.stamp(after(5)))
             self.assertEqual(send.call_args[0][0], "Receptionist")
             self.assertEqual(kg.load_state(self.db, after(9)), json.loads(kg.STATE.read_text()))
