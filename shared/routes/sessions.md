@@ -10,7 +10,7 @@ The user works through standing T3 sessions and calls each one a guy. Most messa
   - No category in front with a slash or colon, and no emoji, date, model or process word such as fix, improve, audit or investigate.
   - Easy to type after an @. The first word differs from every other open session.
   - T3 names a new session from its first message with the title instructions below. After that the name stays, unless the user asks or the session has clearly taken on another job.
-- **Groups.** `General`, `Harness` and `Core` are pinned session groups. Every other session sits in the folder of its project and gets no group. No group icons.
+- **Groups.** `General`, `Harness` and `Core` are pinned session groups. Every other session sits in the folder of its project and gets no group. No group icons. `t3_thread_launch` inherits the caller's group, so when a grouped session launches a project session, immediately call `t3_thread_group` (`action: "ungroup"`) on the new `threadId`.
 - **Several computers, one list.** The pinned groups are the same on every linked computer: same id, same name, taken from `t3_thread_list`. Look at `t3_environment_links` and pass its `environmentId`, or half of the sessions are missing. A name says the computer only when two guys do the same job: `MacBook harness guy`.
 - **No sweeps.** Nothing renames, groups, moves or settles sessions on a timer.
 - **Timers belong to guys.** Create a scheduled task from the session of the guy whose job it is, never from a one-off chat: every run reopens the chat it is bound to, even a settled one. Weekdays between 09:00 and 20:00, unless the user asked for another time. When a timer reopens a settled chat, let the right guy create the same timer in their own session, then switch the old one off.
@@ -35,7 +35,7 @@ The user works through standing T3 sessions and calls each one a guy. Most messa
 2. Hand it over with `t3_thread_send`, `mode: "auto"`, in the user's exact words. Add one line of context only when the words alone would mislead.
 3. Answer in one line: who has it, as his link.
 
-A question that `recall`, `find_code` or one lookup answers gets its answer right away. When nobody fits, open a session in the right project with `t3_thread_launch` and name it by the rules above. Never do project work yourself, and ask only when two guys fit equally well.
+A question that `recall`, `find_code` or one lookup answers gets its answer right away. When nobody fits, open a session in the right project with `t3_thread_launch`, name it by the rules above, and call `t3_thread_group` (`action: "ungroup"`) on the new thread so it does not inherit `General`. Never do project work yourself, and ask only when two guys fit equally well.
 
 ### Sessions guy
 
