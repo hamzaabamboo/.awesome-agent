@@ -1,13 +1,15 @@
 # Daily skills/config maintenance
 
 ## Tanyawats-MacBook-Pro.local
-- Date: 2026-12-24. `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`, `HOMEBREW_NO_ANALYTICS=1` set. No services, audio, browser settings, PRs, merges, deployment or paid calls.
-- Reconcile: fetched live `origin/main` (`037138e`, 0 ahead / 2 behind); fast-forwarded `main` from `b603a0d` to `037138e` (2 commits: `ab510c8`, `037138e`) while preserving staged `shared/remote-skills.txt`, pre-existing unstaged edits (including `conductor/CURRENT_TASK.md` 2026-12-06 entries) and untracked files, plus `stash@{0}` (`b94cdac`), `{1}` (`1621df6`), `{2}` (`e589610`), `{3}` (`19a3f40`), `{4}` (`9b382c4`). Protected-file SHA-256 identical (`15/15`).
-- Disk: `3.7Gi` before, `2.9Gi` after on `/System/Volumes/Data`.
-- Toolchain: `meta/update-toolchain.sh` exited 0 (Homebrew `56fb96c899` -> `445fba243a`, `7.0.22-76-g445fba2`). Updated: `codex` `0.179.0` -> `0.180.0`, `antigravity` `2.42.0,6194469217894400` -> `2.43.0,5263520628080640`, `deno` `2.9.9` -> `2.9.10` (mise), `supabase` `3.7.0` -> `3.8.0` (mise). Current: `claude-code` `2.1.352`, `agy` `1.6.3`, `gh` `2.108.0`, `uv` `0.14.0`, `yt-dlp` `2026.12.12`, `agent-browser` `0.45.1` (bun global; 0 active sessions). Skipped: `opencode` `1.18.20 < 2.5.1` (no bottle; would build from source). `skills` CLI latest `1.12.2`.
-- Remote skills: explicit `SKILLS_CLONE_CONCURRENCY=1 npx --yes skills@latest update <550 names> -g -y --json` exited 0 (`97` registry lines, `572` lock keys before/after): `28` updated by lock hash (`antislop`, `antislop-human`, `ark-ui`, `async-python-patterns`, `avoid-ai-writing`, `deployment-pipeline-design`, `design`, `domain-modeling`, `github-actions-templates`, `google-agents-cli-adk-code`, `google-agents-cli-deploy`, `google-agents-cli-eval`, `google-agents-cli-observability`, `google-agents-cli-publish`, `google-agents-cli-scaffold`, `google-agents-cli-workflow`, `hyperframes`, `hyperframes-cli`, `k8s-security-policies`, `kpi-dashboard-design`, `llm-evaluation`, `magic-ui`, `nodejs-backend-patterns`, `prisma-postgres-setup`, `resend`, `sanity-best-practices`, `typescript-advanced-types`, `ui-ux-pro-max`), `499` up-to-date, `23` skipped (`Deleted upstream`: `1` stitch-skills, `14` hyperframes, `5` langchain-skills, `2` mattpocock, `1` orca — preserved), `0` added, `0` removed, `0` failed. Preserved `22` unrelated lock keys (`0` changed).
-- Sync: `SKIP_REMOTE_SKILLS_INSTALL=true ./meta/sync.sh --skills-only --yes --verbose` exited 0 (`shared/AGENTS.md` unchanged in git). Entries: `602` `~/.agents/skills` (17 broken legacy links), `561` `~/.claude/skills` (19 broken legacy links), `585` `~/.gemini/config/skills` (`0` broken); `6/6` managed entrypoints OK.
-- Verification: serial `bash meta/check-harness.sh` exited 0 (7 shell suites passed, 19 evaluator tests OK, 14 `test_clean_shit_up.py` tests OK, 9/9 Node tests passed; 16m48s). Logs in `.build/daily-maintenance-2026-12-24-local/`.
+- 2026-12-25. Telemetry opt-outs set; no services, audio, browser settings, PRs, merges, deployment or paid calls.
+- Reconcile: fast-forwarded `2e94763` -> `a1985d5`. Staged registry lines, uncommitted edits, untracked files and 5 stashes kept; pre-merge snapshot `refs/maintenance/2026-12-25-pre-ff`.
+- Local edits on upstream: Chrome close guard re-applied in `agent_gates.py`; `codex-hooks.json` keeps `$HOME` paths and unfiltered pretool. Upstream removed the model-route gate, so the uncommitted `gemini-helium` gate changes were dropped.
+- Open: the upstream route notice names Claude at `high`; this machine's rule names `gemini-helium` `medium`.
+- Toolchain: exit 0; `antigravity` 2.43.0 -> 2.43.1. `opencode` 2.5.1 skipped (no bottle). Others current.
+- Skills: 550 updated: 27 changed, 500 current, 23 deleted upstream (kept), 0 failed. 32 newly registered added; 0 removed; lock 572 -> 604.
+- Sync: skills-only exit 0; 42 dead links pruned; 0 broken.
+- Verification: `check-harness.sh` 16/16 suites, serial. Disk 1.7 -> 3.2 GiB (`mo clean`).
+- Evidence: `.build/daily-maintenance-2026-12-25-local/`.
 
 ## A298
 - Date: 2026-12-04. `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`, `HOMEBREW_NO_ANALYTICS=1` set. No services, audio, browser settings, PRs, merges, deployment or paid calls.
