@@ -376,23 +376,6 @@ sync_antigravity_skill_links() {
     sync_relative_skill_links "$TARGET_ROOT/.gemini/config/skills" "../../.." "Antigravity" "$TARGET_ROOT/.agents/skills"
 }
 
-sync_hermes_skills() {
-    local agents_skills
-    agents_skills="$(python3 -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$TARGET_ROOT/.agents/skills")"
-
-    if [ "$TARGET_ROOT" != "$HOME" ]; then
-        log "Skipping Hermes config for non-home target: $TARGET_ROOT"
-        return 0
-    fi
-
-    if ! command -v hermes >/dev/null 2>&1; then
-        log "Hermes CLI not found; skipping Hermes skill registration."
-        return 0
-    fi
-
-    run hermes config set skills.external_dirs "$agents_skills"
-}
-
 render_agents_prompt() {
     if [ "$DRY_RUN" = true ]; then
         log "[dry-run] render $AGENTS_MD"
@@ -536,9 +519,6 @@ run mkdir -p "$TARGET_ROOT/.agent"
 link_path "$BUILD_SKILLS_DIR" "$TARGET_ROOT/.agent/skills"
 run mkdir -p "$TARGET_ROOT/.agents"
 sync_agents_skill_links
-if [ "$SKILLS_ONLY" = false ]; then
-    sync_hermes_skills
-fi
 
 for agent in gemini claude; do
     run mkdir -p "$TARGET_ROOT/.$agent"

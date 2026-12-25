@@ -12,6 +12,7 @@ Use `skills.sh` as the source of truth for non-local skills.
 - Do not vendor or copy skills that already live on `skills.sh`
 - Local custom skill source must live under `shared/local-skills/`
 - Generated local skill targets must stay inside this repo, with external agent paths symlinked back here instead of copied into `~/.agent`, `~/.agents`, `~/.codex`, `~/.claude`, or `~/.gemini`
+- Never mount `~/.agents/skills` wholesale as an external skill directory for agents that inject every skill description into their system prompt (such as Hermes); symlink only the skills that agent uses to avoid prompt bloat.
 
 - For a new or substantially changed workflow skill, execute representative end-to-end skill runs before declaring it tested. Include applicable setup and failure paths in isolated resources, preserve permission boundaries, and report actual runtime evidence and uncovered branches. Syntax checks, installation checks, prose review and narrated dry cases support verification but cannot replace an executed run.
 

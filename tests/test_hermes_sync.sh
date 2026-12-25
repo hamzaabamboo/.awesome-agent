@@ -38,18 +38,13 @@ HERMES_PROMPT_CAPTURE="$PROMPT_CAPTURE" \
 PATH="$BIN_MOCK:$PATH" \
     $SYNC_SCRIPT --yes
 
-expected="[\"$HOME_MOCK/.agents/skills\"]"
-actual="$(cat "$SKILLS_CAPTURE")"
-
-if [ "$actual" != "$expected" ]; then
-    echo "FAIL: Hermes external skill registration mismatch"
-    echo "Expected: $expected"
-    echo "Actual:   $actual"
+if [ -e "$SKILLS_CAPTURE" ]; then
+    echo "FAIL: Shared sync mounted ~/.agents/skills wholesale into Hermes external_dirs"
     exit 1
 fi
 
 if [ ! -f "$HOME_MOCK/.agents/skills/agent-browser-dogfood/SKILL.md" ]; then
-    echo "FAIL: Repo-local agent-browser-dogfood skill was not exposed to Hermes"
+    echo "FAIL: Repo-local agent-browser-dogfood skill was not exposed to ~/.agents/skills"
     exit 1
 fi
 
@@ -58,4 +53,4 @@ if [ -e "$PROMPT_CAPTURE" ]; then
     exit 1
 fi
 
-echo "Hermes skill-only sync test passed."
+echo "Hermes sync isolation test passed."
