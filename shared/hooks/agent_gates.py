@@ -53,6 +53,11 @@ BRIEF_CHARS = 1200
 SOURCES_LINE = re.compile(r"^\W*sources?\W*:", re.I | re.M)
 WEB_TOOLS = {"WebSearch", "WebFetch", "web_search", "web_fetch"}
 WEB_COMMAND = re.compile(r"\bagent-browser\b|\bcurl\b[^\n]*https?://")
+LIVE_STATE_TOOLS = ("t3_thread_", "t3_project_", "t3_environment_", "list_scheduled_tasks", "recall", "find_code", "read_resource")
+LOCAL_TOOLS = {"Read", "Grep", "Glob", "Bash", "shell", "exec_command", "read_file", "run_command"}
+INLINE_SOURCE = re.compile(
+    r"\[[^\]\n]+\]\([^)\n]+\)|https?://\S+|(?:^|[\s(`\"'])(?:/[\w.-]+/[\w./-]+|[\w.-]+/[\w./-]+\.[A-Za-z0-9]{1,8})",
+    re.M)
 RESEARCH_BLOCK = (
     "HARD RULE: look it up. This turn answers a question without any web lookup and without a Sources line. "
     "Research the subject now (WebSearch, WebFetch or the browser), or, when the answer rests only on local state, "
@@ -326,14 +331,31 @@ def is_turn_start(record):
     )
 
 
+def tool_evidence(name, command):
+    if name in WEB_TOOLS or "preview_" in name or WEB_COMMAND.search(command) or any(tok in name for tok in LIVE_STATE_TOOLS):
+        return "web"
+    if name in LOCAL_TOOLS:
+        return "local"
+    return None
+
+
 def turn_researched(path):
     if not isinstance(path, str) or not os.path.isfile(path):
-        return False
-    for record in tail_records(path, (b'"tool_use"', b'"user"', b'"user_message"', b"web_search")):
+        return None
+    found = None
+    for record in tail_records(path, (b'"tool_use"', b'"function_call"', b'"user"', b'"user_message"', b"web_search")):
         if is_turn_start(record):
-            return False
-        if codex_kind(record)[1] in CODEX_WEB:
-            return True
+            return found
+        kind = codex_kind(record)
+        if kind[1] in CODEX_WEB:
+            return "web"
+        if kind[1] == "function_call":
+            payload = record.get("payload") or {}
+            ev = tool_evidence(str(payload.get("name", "")), str(payload.get("arguments", "")))
+            if ev == "web":
+                return "web"
+            found = found or ev
+            continue
         content = (record.get("message") or {}).get("content")
         if record.get("type") != "assistant" or not isinstance(content, list):
             continue
@@ -342,9 +364,11 @@ def turn_researched(path):
                 continue
             name = str(block.get("name", ""))
             command = str((block.get("input") or {}).get("command", ""))
-            if name in WEB_TOOLS or "preview_" in name or WEB_COMMAND.search(command):
-                return True
-    return False
+            ev = tool_evidence(name, command)
+            if ev == "web":
+                return "web"
+            found = found or ev
+    return found
 
 
 def on_stop(payload, state):
@@ -377,8 +401,10 @@ def on_stop(payload, state):
     else:
         state["turn_skills"] = []
     question = state.pop("turn_question", False)
-    if question and not SOURCES_LINE.search(message) and not turn_researched(payload.get("transcript_path")):
-        reasons.append(RESEARCH_BLOCK)
+    if question and not SOURCES_LINE.search(message):
+        evidence = turn_researched(payload.get("transcript_path"))
+        if evidence != "web" and not (evidence == "local" and INLINE_SOURCE.search(message)):
+            reasons.append(RESEARCH_BLOCK)
     if reasons:
         emit({"decision": "block", "reason": "\n\n".join(reasons)})
 

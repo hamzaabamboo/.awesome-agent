@@ -91,6 +91,15 @@ expect stop_passes_codex_web_search empty "$(run stop "$(python3 -c 'import json
 printf '%s\n' '{"type":"event_msg","payload":{"type":"user_message","message":"why?"}}' '{"type":"response_item","payload":{"type":"function_call","name":"shell"}}' > "$cx"
 run prompt "$(json session_id r7 prompt 'why?')" >/dev/null
 expect stop_blocks_codex_unresearched 'HARD RULE: look it up' "$(run stop "$(python3 -c 'import json,sys;print(json.dumps({"session_id":"r7","transcript_path":sys.argv[1],"last_assistant_message":"Because."}))' "$cx")")"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"which sessions are open?"}}' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"mcp__t3-code__t3_thread_list","input":{"allProjects":true}}]}}' >> "$q"
+run prompt "$(json session_id r10 prompt 'which sessions are open?')" >/dev/null
+expect stop_passes_t3_live_state empty "$(run stop "$(qp r10 last_assistant_message '3 sessions open on A298.')")"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"how much disk is free?"}}' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"df -h /System/Volumes/Data"}}]}}' >> "$q"
+run prompt "$(json session_id r11 prompt 'how much disk is free?')" >/dev/null
+expect stop_passes_local_inline_source empty "$(run stop "$(qp r11 last_assistant_message '1.5 GiB free on /System/Volumes/Data.')")"
+printf '%s\n' '{"type":"event_msg","payload":{"type":"user_message","message":"which sessions are open?"}}' '{"type":"response_item","payload":{"type":"function_call","name":"mcp__t3-code__t3_thread_list","arguments":"{}"}}' >> "$cx"
+run prompt "$(json session_id r12 prompt 'which sessions are open?')" >/dev/null
+expect stop_passes_codex_live_state empty "$(run stop "$(python3 -c 'import json,sys;print(json.dumps({"session_id":"r12","transcript_path":sys.argv[1],"last_assistant_message":"3 sessions open."}))' "$cx")")"
 expect stop_hook_active empty "$(run stop '{"session_id":"s3","stop_hook_active":true,"last_assistant_message":"x"}')"
 
 transcript="$work/t.jsonl"

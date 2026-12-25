@@ -26,7 +26,24 @@ FOLLOWING_NONE = re.compile(
 UNMET_TARGET = re.compile(
     r"\b(?:goal|target|recovery|task|objective)\s+(?:remains?|is|still is)\s+(?:still\s+)?(?:unmet|incomplete|unfinished)\b", re.IGNORECASE)
 STOP_REASON = re.compile(
-    r"^(?:External blocker|Safe candidates exhausted|User requested stop):\s*\S.+$", re.MULTILINE | re.IGNORECASE)
+    r"^(?:External blocker|Needs user|User decision|Safe candidates exhausted|User requested stop):\s*\S.+$",
+    re.MULTILINE | re.IGNORECASE)
+CAPACITY_LIMIT = re.compile(
+    r"\b(?:3/3|all \d+ (?:colab )?runtimes?|slots? (?:are )?(?:full|taken|in use)"
+    r"|at capacity|colab (?:is )?full|runtime limit|quota (?:is )?(?:full|exhausted|reached))\b",
+    re.IGNORECASE)
+OPEN_ENTITY = re.compile(
+    r"\b(?:sessions?|threads?|prs?|pull requests?|issues?|tabs?|windows?|ports?|tickets?)\s+(?:is|are|remains?|stays?)\s+$",
+    re.IGNORECASE)
+EXEMPT_WITH_REASON = {
+    "asks permission or offers options",
+    "declares itself blocked or waiting on the user",
+    "hands back open or remaining items instead of finishing them",
+}
+EXEMPT_WITH_CAPACITY = {
+    "asks permission or offers options",
+    "declares itself blocked or waiting on the user",
+}
 POLICY_STOP = re.compile(
     r"\b(?:org(?:anization)?(?:'s)? policy|managed policy|company policy|work account)\b[^.\n]{0,180}"
     r"\b(?:cannot continue|can't continue|cannot proceed|can't proceed)\b"
@@ -99,8 +116,8 @@ INSTRUCTION = (
     "including verification in the real runtime, then rewrite the final message with the results. "
     "Keep a blocker or question only if it truly needs the user (a physical device, a credential not "
     "on disk, a human approval off this machine, or a decision the request, repo and sensible defaults "
-    "cannot settle); state it in one line naming the single user action. Do not ask permission for "
-    "something the user already asked for in this session."
+    "cannot settle); state it in one line starting 'External blocker:' or 'Needs user:' naming the single "
+    "user action. Do not ask permission for something the user already asked for in this session."
 )
 
 
@@ -138,6 +155,8 @@ def matches(pattern, text, negatable):
         while start < match.end() and not text[start].isalnum():
             start += 1
         sentence = re.split(r"[.!?\n]", text[:start])[-1]
+        if match.group(0).lower() == "still open" and OPEN_ENTITY.search(sentence):
+            continue
         if not negatable or not (NEGATION.search(sentence) or FOLLOWING_NONE.match(text, match.end())):
             return True
     return False
@@ -168,8 +187,14 @@ def main():
     if POLICY_STOP.search(plain):
         print(json.dumps({"decision": "block", "reason": POLICY_CHECK}))
         return
+    has_stop_reason = bool(STOP_REASON.search(plain))
+    has_capacity = bool(CAPACITY_LIMIT.search(plain))
     hits = [label for label, negatable, pattern in PATTERNS if matches(pattern, plain[-ENDING_CHARS:], negatable)]
     hits += [label for label, negatable, pattern in WHOLE_MESSAGE_PATTERNS if matches(pattern, plain, negatable)]
+    if has_stop_reason:
+        hits = [h for h in hits if h not in EXEMPT_WITH_REASON]
+    elif has_capacity:
+        hits = [h for h in hits if h not in EXEMPT_WITH_CAPACITY]
     if REFLEXIVE.search(plain[:OPENING_CHARS]):
         hits.append("opens with reflexive agreement instead of the concrete mistake and fix")
     if not hits:

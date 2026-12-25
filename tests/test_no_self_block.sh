@@ -117,6 +117,12 @@ check pass '{"stop_hook_active":true,"last_assistant_message":"The target remain
 check pass '{"stop_hook_active":true,"last_assistant_message":"The target remains unmet.\nExternal blocker: the encrypted volume requires its owner to unlock it."}'
 check pass '{"stop_hook_active":true,"last_assistant_message":"Verified 26 GiB available against the 25 GiB target."}'
 check pass '{"stop_hook_active":true,"last_assistant_message":"Blocked: waiting on you."}'
+check pass "$(msg $'Two guys fit equally well: Shop guy and Checkout guy.\nNeeds user: which one should take this?')"
+check pass "$(msg "External blocker: Colab is full (3/3 runtimes in use by other threads). Blocked until one finishes.")"
+check pass "$(msg "Colab is full (3/3 runtimes active in other threads). Blocked: no free slot.")"
+check pass "$(msg "Colab is at its 3-runtime limit (all 3 held by other threads). Should I wait or stop one?")"
+check pass "$(msg "3 sessions are still open on A298; none are running.")"
+check block "$(msg "External blocker: waiting on API key. Browser result still unverified.")"
 check pass '[]'
 check pass 'not json'
 check pass '{}'
