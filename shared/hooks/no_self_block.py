@@ -30,7 +30,7 @@ STOP_REASON = re.compile(
     re.MULTILINE | re.IGNORECASE)
 CAPACITY_LIMIT = re.compile(
     r"\b(?:3/3|all \d+ (?:colab )?runtimes?|slots? (?:are )?(?:full|taken|in use)"
-    r"|at capacity|colab (?:is )?full|runtime limit|quota (?:is )?(?:full|exhausted|reached))\b",
+    r"|at capacity|colab (?:is )?full|runtime limit)\b",
     re.IGNORECASE)
 OPEN_ENTITY = re.compile(
     r"\b(?:sessions?|threads?|prs?|pull requests?|issues?|tabs?|windows?|ports?|tickets?)\s+(?:is|are|remains?|stays?)\s+$",
