@@ -444,7 +444,10 @@ def on_agy(payload, state):
         if isinstance(text, str) and text != state.get("agy_last_input"):
             state["agy_last_input"] = text
             retain_skills(state, named_skills(text))
-            steps += filter(None, [RESEARCH_RULE, memory_notes.told(payload)])
+            usage = current_route(maintenance=needs_maintenance(text, payload.get("cwd") or ""))
+            route = usage["routing"] if usage else "Use personal defaults."
+            notice = f"Model selection only. Keep work and parallelism unchanged. {route}"
+            steps += filter(None, [notice + "\n" + RESEARCH_RULE, memory_notes.told(payload)])
             if state["turn_skills"]:
                 steps.append(skill_context(state["turn_skills"]))
         if state.get("agy_split"):
