@@ -44,7 +44,7 @@ The CLI needs ADC auth and no telemetry: run it as `DO_NOT_TRACK=1 ~/.local/bin/
 - Pack archives on the Mac with `COPYFILE_DISABLE=1 tar ...`; otherwise `._` files land next to every file and break globs.
 - No T4 because another thread holds it: `colab new -s NAME --high-mem` gives 8 CPU cores and 50 GB. OpenVINO with `PERFORMANCE_HINT: THROUGHPUT` ran an ONNX speaker model 1.8 times faster there than onnxruntime in 8 processes, with equal output (measured 2026-12-23).
 - A poll can fail with a local `RuntimeError: Connection was lost.` while the remote job is fine. Decide that a job crashed from its own log, not from a traceback in the poll output.
-- `pkill` can leave a detached job running and using cores. Kill it by PID and confirm with `ps` before starting the next one.
+- `pkill` can leave a detached job running and using cores. Kill it by PID and confirm with `ps` before starting the next one. `pkill -f name.py` also kills the shell that runs it when `name.py` stands anywhere in the same command, and everything after it is lost without an error: write the pattern as `name.p[y]`, or start the next job in a separate `exec`.
 - `colab stop -s NAME`: release the VM.
 
 ## Shared account rules
