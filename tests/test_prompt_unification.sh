@@ -208,6 +208,7 @@ test_prompt_unification() {
     assert_not_contains "$AGENTS_FILE" "Do NOT run commands one by one"
     assert_not_contains "$AGENTS_FILE" "CHAIN"
     assert_not_contains "$AGENTS_FILE" 'Use `sleep` loops'
+    assert_not_contains "$AGENTS_FILE" "## Repo-Local Skills"
     assert_contains "$SKILLS_TARGET/real-testing-evidence/SKILL.md" "Do not rely on hidden assistant memory as the source of truth"
     assert_contains "$SKILLS_TARGET/real-testing-evidence/SKILL.md" "Repo-specific evidence paths, harness docs, dogfood scripts, and PR verifier scripts override the generic matrix"
     assert_contains "$SKILLS_TARGET/real-testing-evidence/SKILL.md" "## No Passive Waiting"

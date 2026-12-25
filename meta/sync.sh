@@ -384,8 +384,6 @@ render_agents_prompt() {
     fi
 
     cat "$CORE_PROFILE" > "$AGENTS_MD"
-    printf '\n' >> "$AGENTS_MD"
-    cat "$SKILL_SYSTEM" >> "$AGENTS_MD"
 
     local machine machine_file
     machine="${AGENT_MACHINE:-$(hostname -s | tr '[:upper:]' '[:lower:]')}"
@@ -395,33 +393,8 @@ render_agents_prompt() {
         cat "$machine_file" >> "$AGENTS_MD"
     done
 
-    python3 - "$BUILD_SKILLS_DIR" >> "$AGENTS_MD" <<'PY'
-import pathlib
-import re
-import sys
-
-skills_dir = pathlib.Path(sys.argv[1])
-skill_dirs = sorted([p for p in skills_dir.iterdir() if p.is_dir()]) if skills_dir.exists() else []
-
-print("\n## Repo-Local Skills\n")
-
-if not skill_dirs:
-    print("- None")
-    sys.exit(0)
-
-for skill_dir in skill_dirs:
-    skill_file = skill_dir / "SKILL.md"
-    description = ""
-    if skill_file.exists():
-        text = skill_file.read_text()
-        match = re.search(r"^description:\s*(.*)$", text, re.MULTILINE)
-        if match:
-            description = match.group(1).strip()
-    line = f"- `{skill_dir.name}`"
-    if description:
-        line += f": {description}"
-    print(line)
-PY
+    printf '\n' >> "$AGENTS_MD"
+    cat "$SKILL_SYSTEM" >> "$AGENTS_MD"
 
     printf '\n' >> "$AGENTS_MD"
     cat "$AGENT_SKILLS_BLOCK" >> "$AGENTS_MD"
