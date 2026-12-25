@@ -44,6 +44,10 @@ EXEMPT_WITH_CAPACITY = {
     "asks permission or offers options",
     "declares itself blocked or waiting on the user",
 }
+SELF_CONTINUE = re.compile(
+    r"\b(?:should i|shall i|may i|want me to|do you want me to|would you like(?: me)? to)\s+"
+    r"(?:continue|proceed|keep going|finish|push|deploy|commit)\b",
+    re.IGNORECASE)
 POLICY_STOP = re.compile(
     r"\b(?:org(?:anization)?(?:'s)? policy|managed policy|company policy|work account)\b[^.\n]{0,180}"
     r"\b(?:cannot continue|can't continue|cannot proceed|can't proceed)\b"
@@ -189,12 +193,15 @@ def main():
         return
     has_stop_reason = bool(STOP_REASON.search(plain))
     has_capacity = bool(CAPACITY_LIMIT.search(plain))
+    asks_continue = bool(SELF_CONTINUE.search(plain[-ENDING_CHARS:]))
     hits = [label for label, negatable, pattern in PATTERNS if matches(pattern, plain[-ENDING_CHARS:], negatable)]
     hits += [label for label, negatable, pattern in WHOLE_MESSAGE_PATTERNS if matches(pattern, plain, negatable)]
     if has_stop_reason:
-        hits = [h for h in hits if h not in EXEMPT_WITH_REASON]
+        exempt = EXEMPT_WITH_REASON - ({"asks permission or offers options"} if asks_continue else set())
+        hits = [h for h in hits if h not in exempt]
     elif has_capacity:
-        hits = [h for h in hits if h not in EXEMPT_WITH_CAPACITY]
+        exempt = EXEMPT_WITH_CAPACITY - ({"asks permission or offers options"} if asks_continue else set())
+        hits = [h for h in hits if h not in exempt]
     if REFLEXIVE.search(plain[:OPENING_CHARS]):
         hits.append("opens with reflexive agreement instead of the concrete mistake and fix")
     if not hits:

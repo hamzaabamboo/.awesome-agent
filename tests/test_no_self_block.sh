@@ -123,6 +123,7 @@ check pass "$(msg "Colab is full (3/3 runtimes active in other threads). Blocked
 check pass "$(msg "Colab is at its 3-runtime limit (all 3 held by other threads). Should I wait or stop one?")"
 check pass "$(msg "3 sessions are still open on A298; none are running.")"
 check block "$(msg "Codex quota exhausted. Should I wait until Monday?")"
+check block "$(msg "Needs user: should I continue with the rest?")"
 check block "$(msg "External blocker: waiting on API key. Browser result still unverified.")"
 check pass '[]'
 check pass 'not json'
