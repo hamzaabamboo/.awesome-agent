@@ -18,6 +18,7 @@ A repo-managed prompt and local-skill layer for Claude Code, Codex, Antigravity,
 - `shared/routes/`: Routing detail read on demand. `shared/machines/<hostname>.md`: rules for one machine; private ones go in `<hostname>.local.md`, which is ignored.
 - `shared/local-skills/`: Repo-local custom skills only.
 - `shared/remote-skills.txt`: Remote skill repos that should be installed via `skills.sh`.
+- `shared/guards/`: `stop` stands in front of `pkill`, `killall` and `pgrep` for agents; sync links it into `~/.local/bin`, which must come before `/usr/bin` on `PATH`. It refuses options written after the search text, and calls that reach processes the session did not start. Remove the three links to switch it off.
 - `shared/wrappers/`: Executable wrappers. Sync does not link them; the call in `meta/sync.sh` is commented out.
 
 ### `meta/`

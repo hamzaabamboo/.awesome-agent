@@ -1,0 +1,7 @@
+#!/bin/sh
+# Linked as pkill, killall and pgrep in front of /usr/bin. Only agents' calls are checked.
+real=${STOP_GUARD_BIN-/usr/bin}/${0##*/}
+[ -n "${T3CODE_THREAD_ID-}${CLAUDECODE-}${CODEX_THREAD_ID-}${ANTIGRAVITY_AGENT-}" ] || exec "$real" "$@"
+unset DEVELOPER_DIR
+guard=$(/usr/bin/readlink -f "$0")
+exec /usr/bin/python3 -IS "${guard%/*}/stop_guard.py" "$real" "$@"

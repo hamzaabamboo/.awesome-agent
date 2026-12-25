@@ -422,6 +422,14 @@ sync_wrappers() {
     done
 }
 
+sync_stop_guard() {
+    local name
+    run mkdir -p "$TARGET_ROOT/.local/bin"
+    for name in pkill killall pgrep; do
+        link_path "$PROJECT_ROOT/shared/guards/stop" "$TARGET_ROOT/.local/bin/$name"
+    done
+}
+
 sync_launch_agents() {
     local launch_agents="$TARGET_ROOT/Library/LaunchAgents"
     local plist="$launch_agents/com.awesome-agent.pxpipe.plist"
@@ -505,6 +513,7 @@ link_path "$AGENTS_MD" "$TARGET_ROOT/.gemini/GEMINI.md"
 if [ "$SKILLS_ONLY" = false ]; then
     sync_claude_commands
 fi
+sync_stop_guard
 # sync_wrappers
 # sync_launch_agents
 
