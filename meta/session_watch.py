@@ -4,6 +4,10 @@ import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/keep-going"))
+from keep_going import last_stop
 
 STATE = Path.home() / ".t3/userdata/statev2.sqlite"
 ACTIVE = {"queued", "preparing", "starting", "running", "waiting"}
@@ -48,6 +52,7 @@ def main():
     since = stamp(now - timedelta(minutes=args.minutes))
     oldest = stamp(now - timedelta(hours=args.run_hours))
     with sqlite3.connect(f"file:{STATE}?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
         threads = dict(db.execute(RECENT_THREADS, (oldest,)).fetchall() + db.execute(ACTIVE_THREADS).fetchall())
         for thread_id, title in threads.items():
             runs = [run for run in db.execute(RUNS, (thread_id,)) if run[1] in ACTIVE or run[2] > oldest][::-1]
@@ -56,12 +61,15 @@ def main():
             _, status, _, payload = runs[-1]
             active = [run for run in runs if run[1] in ACTIVE]
             denied = denials(db, thread_id, since)
-            if not (active or denied or status == "failed"):
+            stop = None if active else last_stop(db, thread_id, now)
+            if not (active or denied or stop or status == "failed"):
                 continue
             row = {"title": title, "threadId": thread_id,
                    "runs": [f"{run[0]}:{run[1]}" for run in (active or runs[-1:])], "denied": denied}
             if status == "failed":
                 row["failure"] = payload[-400:]
+            if stop:
+                row["stopped"] = {"by": stop["kind"], "at": stamp(stop["at"]), "resets": stop["reset"] and stamp(stop["reset"])}
             print(json.dumps(row, ensure_ascii=False))
 
 

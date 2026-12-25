@@ -19,6 +19,7 @@ A repo-managed prompt and local-skill layer for Claude Code, Codex, Antigravity,
 - `shared/local-skills/`: Repo-local custom skills only.
 - `shared/remote-skills.txt`: Remote skill repos that should be installed via `skills.sh`.
 - `shared/guards/`: `stop` stands in front of `pkill`, `killall` and `pgrep` for agents; sync links it into `~/.local/bin`, which must come before `/usr/bin` on `PATH`. It refuses options written after the search text, and calls that reach processes the session did not start. Remove the three links to switch it off.
+- `services/keep-going/` continues T3 sessions that a usage limit or a dropped connection stopped, with one message per stop. Off until its `install.sh` is run on a Mac.
 - `shared/wrappers/`: Executable wrappers. Sync does not link them; the call in `meta/sync.sh` is commented out.
 
 ### `meta/`
