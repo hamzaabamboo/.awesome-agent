@@ -81,6 +81,14 @@ class Memory(unittest.TestCase):
         self.assertNotIn("coupon", self.note())
         self.assertNotIn("browser", self.note())
 
+    def test_second_look_drops_other_project_and_mislabeled_lines(self):
+        self.say("tell the other app to use dark mode, and keep the shop header white")
+        self.retain({"change": "add", "text": "The shop header is white.", "messages": ["m1"]},
+                    {"change": "add", "text": "The shop other-app uses dark mode.", "messages": ["m1"]},
+                    second=[{"line": 1, "change": "drop", "reason": "other project"}])
+        self.assertIn("The shop header is white.", self.note())
+        self.assertNotIn("other-app", self.note())
+
     def test_the_model_gets_no_tools_and_no_hooks(self):
         self.say("make the buy button green")
         self.retain()

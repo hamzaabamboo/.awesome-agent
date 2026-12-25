@@ -73,6 +73,7 @@ Leave out:
 - limits meant for one job, such as "no review now" or "stop";
 - which AI model, effort or account to use: a router decides that;
 - how agents should behave in every project, such as how to talk, ask, test, commit, delegate or clean up: their rules file covers that. Keep an order about work only when it is about this project in particular;
+- decisions about a different project or product mentioned in passing: keep only decisions about the Project named at the top, and never invent or combine project names the user did not write;
 - what only the agent said, unless the user's answer accepts it;
 - passwords, keys, addresses, phone numbers, health, money and private matters of people;
 - anything you are not sure about. Most messages hold nothing to keep.
@@ -86,7 +87,7 @@ CHECK_SCHEMA = {"type": "object", "required": ["changes"], "properties": {"chang
     "type": "object", "required": ["line", "change", "reason"], "properties": {
         "line": {"type": "integer"},
         "change": {"enum": ["drop", "trim"]},
-        "reason": {"enum": ["unsupported", "one job", "habit", "permission", "model", "done", "private"]},
+        "reason": {"enum": ["unsupported", "one job", "habit", "permission", "model", "done", "private", "other project"]},
         "text": {"type": "string", "description": "For trim: the line with only what the messages say."}}}}}}
 CHECK = """You check new lines for the memory of one project. AI agents follow each line without asking again, so a wrong line does damage. For each numbered line you get the user's messages it rests on; "before" is the end of what the agent had just said, for context.
 
@@ -97,6 +98,7 @@ Trim a line that says more than the messages do: return it with only what the us
 - "model": it picks an AI model, effort or account;
 - "done": it describes a finished step, a state or a bug, not a lasting decision;
 - "private": it holds something private about a person that agents do not need.
+- "other project": it is about a different project than the one named at the top, or invents or combines a project label the user did not write.
 What the product is, does, looks like or is called stays when the messages support it, also when it was said as an order or a complaint. Short, rude or sloppy messages are normal. Leave out every line that is fine."""
 
 
