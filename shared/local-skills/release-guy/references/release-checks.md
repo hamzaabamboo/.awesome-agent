@@ -11,6 +11,9 @@ Account for every area below before execution. Applicability follows product cap
 | Data integrity | Before/after record counts, duplicate IDs, broken references and lost records across every generated dataset; partial or incomplete fetches rejected instead of published |
 | Shared dependencies | Every service consuming a changed shared library, script, data source or workflow, traced from manifests and workflow pins; each consumer's pipeline, deploy and live result |
 | CI/CD gates | Every existing CI, deploy and post-deploy check run to a terminal state; failures classified pre-existing or introduced from run history; thresholds unchanged; no report or artifact uploads to third-party or public hosts without authorization |
+| Usage and limits | Included amount, use this cycle, reset date and projection for every metered resource (transfer, database, functions, CI minutes, artifacts); consequence at the limit; account-wide or per project. See [usage-and-limits.md](usage-and-limits.md) |
+| Traffic sources | Requests per hour by path and user agent at the outermost layer; people, crawlers and own checks counted apart; distinct internal links against real pages |
+| Data moves | Rows and files compared at the destination, receipt, restored backup, fault rounds on the host's free memory, old copy deleted last. See [data-moves.md](data-moves.md) |
 | Error coverage | Browser, server, worker/job and edge runtime coverage; initialization once; controlled dev error reaches destination |
 | Diagnostics | Readable stack/symbols, source maps private as intended, release/environment tags, useful context without credentials or personal content |
 | Error operations | Sampling/volume controls, actionable grouping, existing alert route and operator; test delivery only when authorized |

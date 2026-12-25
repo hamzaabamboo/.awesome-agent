@@ -1,6 +1,6 @@
 ---
 name: release-guy
-description: Audit production readiness across named live services, or set up error tracking, analytics, performance, metadata and sharing, device testing and dogfood before a release. Use for release readiness and production hardening; deployment requires explicit authorization.
+description: Audit production readiness across named live services, or set up error tracking, analytics, performance, metadata and sharing, device testing and dogfood before a release. Use for release readiness, production hardening, a quota, bandwidth or traffic spike, and moving, restoring or deleting production data; deployment requires explicit authorization.
 ---
 
 # Release Guy
@@ -12,6 +12,11 @@ Own the path from an existing service to an evidence-backed release decision. De
 Read the project's current-task record, instructions and relevant deployment/testing documentation. Fetch each repository's live remote before recording revisions. Record each supplied service's repository, production URL, environment, candidate revision, deployed revision when discoverable, critical user journeys and authorized actions. Keep unknown revisions explicit. The candidate contains only intended commits; unrelated local commits on the branch are reported and excluded from a push.
 
 When the user reports something broken (data not updating, a failing deploy, a regression), start from the failing evidence: the scheduled or CI run history (last success, consecutive failures, first failing step), a live reproduction and the root cause, using `diagnosing-bugs`. Repair and ship that path first; the full matrix follows and does not delay the fix.
+
+Two branches change what happens first. Read their reference now, before the matrix:
+
+- **Usage:** the service runs on a metered or free plan, or a quota, bill or traffic spike is in question. Read [references/usage-and-limits.md](references/usage-and-limits.md) and save the request logs at once; some plans keep them for an hour.
+- **Data move:** the release changes a database, file storage or login provider, restores a backup or removes an old copy. Read [references/data-moves.md](references/data-moves.md); its rehearsal, comparison and fault rounds are release gates.
 
 When the change touches a shared library, script, data source or workflow, trace every service that consumes it from manifests, workflow references and submodule or package pins. Each consumer joins the matrix and gets its own pipeline, deploy and live check. This is dependency tracing from the supplied target, not account enumeration.
 
@@ -57,7 +62,7 @@ Use the canonical profiler and production telemetry already available. Record ba
 
 Fix measured bottlenecks: loading, interaction latency, layout shifts, bundle/network cost, media, server response, database queries or resource usage as relevant. Preserve functionality, accessibility and observability. Follow existing budgets; if absent, propose a budget explicitly rather than silently making it a release gate. A Lighthouse score alone does not establish real-user performance or release readiness.
 
-Complete this step when each claimed improvement has comparable before/after evidence and affected journeys still work.
+Complete this step when each claimed improvement has comparable before/after evidence, every metered limit has a projection to the end of its cycle, and affected journeys still work.
 
 ## 5. Test devices, dogfood and sharing
 
@@ -71,6 +76,8 @@ Label viewport emulation, browser-engine coverage, OS simulation and physical-de
 
 Dogfood complete user goals with realistic dev content, not just individual controls. Inspect rendered states, console and network; check the result after reload and in the relevant receiving view. Record expected/actual behavior, reproduction steps, severity, revision and current evidence for each defect. Fix authorized defects, then rerun the affected flow and regression matrix.
 
+When a check suddenly fails for most cases, run it on one case known to be good before blaming the service. A reused temp file, a wrong working directory or a script that had not been written yet looks exactly like an outage.
+
 When one browser session visits several services, record navigation boundaries and attribute console/network entries by origin and time. Some tools retain prior-page diagnostics or cap their output; preserve those limits and retrieve the relevant entries before attributing a failure or declaring a clean run.
 
 Complete this step with checked/total coverage for the frozen matrix, explicit failed or unavailable rows, and no stale evidence after fixes. Preserve initial HTTP receipts, relevant full diagnostic intervals and navigation boundaries when claiming coverage; origin-filtered or capped samples support only sampled claims. Distinguish expected fault-injection diagnostics from unexpected errors without changing a frozen pass condition.
@@ -78,6 +85,8 @@ Complete this step with checked/total coverage for the frozen matrix, explicit f
 ## 6. Make the release decision
 
 Verify deployment configuration, required secret availability, migrations/backup recovery when applicable, rollback mechanism, health signals, alert ownership and post-release watch criteria. Run every existing CI, deploy and post-deploy check (tests, Lighthouse CI, budgets, data-update jobs) to its terminal state. For each failure, read the run history to classify it as pre-existing or introduced by this change; fix failures in scope without loosening thresholds, and report pre-existing ones with their first failing run. Check that workflows do not upload reports or artifacts to third-party or public hosts without authorization. Verify existing recovery evidence without changing production. State what would trigger rollback and who can execute it using actual project procedures.
+
+Build the release artifact from the checkout that holds the project's ignored settings. Compare the names of its public build-time settings with the live build: a build in a fresh worktree silently loses the features they switch on. Check the new version's dependencies while the old one still runs, and let any failure before the health check bring the old one back.
 
 Run the project's existing required checks. For an audit or substantial readiness delivery, run `the-council` with a separate independent reviewer of the current artifact. Verify findings yourself, fix confirmed defects and obtain fresh independent review after changes. If the skill or independent reviewer is unavailable, report the review as an unmet gate and continue unaffected work; self-review cannot satisfy it. Reviewer agreement cannot replace runtime proof.
 
@@ -89,4 +98,4 @@ Report per service:
 - **Ready** only when all agreed release gates pass; otherwise **Not ready**, naming failed/unverified gates and the exact remaining action.
 - Rollback and post-release checks prepared; shipping performed only within authorization.
 
-Update the canonical task record in place. Keep a compact reusable service baseline in the project's established documentation, excluding raw chat, secrets and user data. Clean up owned test resources, temporary processes and browser sessions. If shipping was authorized, follow every triggered CI, deploy and post-deploy run to its terminal state and report to the user as each one finishes. Use a watcher whose first poll output you have seen; a silent watcher is a broken watcher, not a running job. Verify the exact deployed revision and the deployed artifact content (the shipped bundle or data contains the change), then repeat the production-safe smoke paths in a real browser before declaring the release verified.
+Update the canonical task record in place. Keep a compact reusable service baseline in the project's established documentation, excluding raw chat, secrets and user data. Clean up owned test resources, temporary processes and browser sessions. If shipping was authorized, follow every triggered CI, deploy and post-deploy run to its terminal state and report to the user as each one finishes. Answer "is it fixed?" with two readings of the live counter or state, and name the part that is only an estimate. Use a watcher whose first poll output you have seen; a silent watcher is a broken watcher, not a running job. Verify the exact deployed revision and the deployed artifact content (the shipped bundle or data contains the change), then repeat the production-safe smoke paths in a real browser before declaring the release verified.
