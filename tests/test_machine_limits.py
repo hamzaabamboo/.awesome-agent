@@ -20,7 +20,7 @@ from browser_limit import Browser, Process
 
 heavy = importlib.util.module_from_spec(importlib.util.spec_from_loader("heavy", SourceFileLoader("heavy", str(ROOT / "meta/heavy"))))
 heavy.__loader__.exec_module(heavy)
-ALLOWED = {"disk_free_gb": 10, "swap_used_gb": 8, "browser_sessions": 2}
+ALLOWED = {"disk_free_gb": 10, "swap_used_gb": 8, "browser_sessions": 2, "tell": "PC guy"}
 CHROME = "/Users/me/.agent-browser/browsers/chrome-1/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
 SHELL = "/Users/me/Library/Caches/ms-playwright/chromium_headless_shell-1/chrome-headless-shell"
 
@@ -70,6 +70,39 @@ class Room(unittest.TestCase):
             self.assertIn("NOT STARTED after 1 s. This is no failed build or test: the job never ran", full.stderr)
             self.assertIn("1000000000 needed", full.stderr)
             self.assertEqual((start({"disk_free_gb": 0}).returncode, mark.exists()), (0, True))
+
+
+class Message(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.sent, lock = [], mock.patch.object(heavy, "LOCK", Path(folder.name, "lock"))
+        lock.start()
+        self.addCleanup(lock.stop)
+
+    def look(self, *seconds, session="PC guy"):
+        for second in seconds:
+            heavy.note_shortage(session, "disk: 9.9 GB free", lambda: 1e9 + second, lambda command, **_: self.sent.append(command))
+        return len(self.sent)
+
+    def test_one_message_after_five_minutes_and_again_after_thirty(self):
+        self.assertEqual(self.look(*range(0, 300, 5)), 0)
+        self.assertEqual(self.look(300, 305), 1)
+        self.assertEqual(self.look(*range(310, 2100, 5)), 1)
+        self.assertEqual(self.look(2100), 2)
+        self.assertEqual(self.sent[0][-2], "PC guy")
+        self.assertIn("5 minutes, because this Mac is too full: disk: 9.9 GB free", self.sent[0][-1])
+
+    def test_time_goes_on_when_the_next_job_waits(self):
+        self.look(*range(0, 200, 5))
+        self.assertEqual(self.look(*range(230, 301, 5)), 1)
+
+    def test_an_old_shortage_does_not_count(self):
+        self.look(0, 5)
+        self.assertEqual(self.look(4000, 4005), 0)
+
+    def test_nobody_named_means_no_message(self):
+        self.assertEqual(self.look(*range(0, 600, 5), session=None), 0)
 
 
 class Browsers(unittest.TestCase):

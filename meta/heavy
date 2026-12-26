@@ -15,6 +15,9 @@ import limits
 LOCK = Path(os.environ.get("HEAVY_LOCK", Path.home() / ".local/state/heavy.lock"))
 WAIT_SECONDS = int(os.environ.get("HEAVY_WAIT", "1800"))
 LOOK_AGAIN_SECONDS = 5
+TELL_AFTER_SECONDS = 300
+TELL_AGAIN_SECONDS = 1800
+FORGET_SECONDS = 60
 
 
 class WaitedTooLong(Exception):
@@ -46,6 +49,26 @@ def take_slot(handle, deadline):
     signal.alarm(0)
 
 
+def note_shortage(session, missing, now=time.time, send=subprocess.Popen):
+    """Jobs come and go while the machine stays full, so the time is kept beside the lock. After five minutes the named session gets one message."""
+    file = LOCK.with_name("heavy-short.json")
+    try:
+        state = json.loads(file.read_text())
+    except (OSError, ValueError):
+        state = {}
+    if now() - state.get("seen", 0) > FORGET_SECONDS:
+        state = {"since": now(), "told": state.get("told", 0)}
+    state["seen"] = now()
+    waited = now() - state["since"]
+    if session and waited >= TELL_AFTER_SECONDS and now() - state["told"] >= TELL_AGAIN_SECONDS:
+        state["told"] = now()
+        text = (f"The build queue has stood still for {round(waited / 60)} minutes, because this Mac is too full: {missing}. Builds and tests of all sessions wait. "
+                f"Please make room. The next message comes in {TELL_AGAIN_SECONDS // 60} minutes at the earliest.")
+        send([sys.executable, "-B", str(Path(limits.__file__).with_name("tell.py")), "the build queue (meta/heavy)", session, text],
+             start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    file.write_text(json.dumps(state))
+
+
 def wait_for_room(deadline):
     """Keeps the slot while it waits, so that no other job starts on a machine that is already short."""
     allowed, told = limits.limits(), False
@@ -53,6 +76,10 @@ def wait_for_room(deadline):
         if not told:
             print(f"heavy: not started yet, this machine is too full. {missing}. Waiting up to {round(deadline - time.monotonic())} s", file=sys.stderr, flush=True)
             told = True
+        try:
+            note_shortage(allowed.get("tell"), missing)
+        except OSError:
+            pass
         left = deadline - time.monotonic()
         if left <= 0:
             return missing
