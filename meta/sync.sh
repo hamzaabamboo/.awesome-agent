@@ -423,11 +423,30 @@ sync_wrappers() {
 }
 
 sync_stop_guard() {
-    local name
-    run mkdir -p "$TARGET_ROOT/.local/bin"
+    local name file line bash_login=.profile
+    run mkdir -p "$TARGET_ROOT/.local/bin" "$TARGET_ROOT/.local/share/stop-guard"
     for name in pkill killall pgrep; do
         link_path "$PROJECT_ROOT/shared/guards/stop" "$TARGET_ROOT/.local/bin/$name"
+        link_path "$PROJECT_ROOT/shared/guards/stop" "$TARGET_ROOT/.local/share/stop-guard/$name"
     done
+    for name in .bash_login .bash_profile; do
+        if [ -e "$TARGET_ROOT/$name" ]; then bash_login=$name; fi
+    done
+    line='[ ! -r "$HOME/.awesome-agent/shared/guards/path.sh" ] || . "$HOME/.awesome-agent/shared/guards/path.sh"'
+    for name in .zshenv .zprofile "$bash_login"; do
+        file="$TARGET_ROOT/$name"
+        if [ -L "$file" ] || grep -qsF 'shared/guards/path.sh' "$file"; then continue; fi
+        if [ "$DRY_RUN" = true ]; then
+            log "[dry-run] add the stop guard to $file"
+        else
+            if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then printf '\n' >> "$file"; fi
+            printf '%s\n' "$line" >> "$file"
+        fi
+    done
+    if [ -d "$TARGET_ROOT/.config/fish" ]; then
+        run mkdir -p "$TARGET_ROOT/.config/fish/conf.d"
+        link_path "$PROJECT_ROOT/shared/guards/path.fish" "$TARGET_ROOT/.config/fish/conf.d/stop-guard.fish"
+    fi
 }
 
 sync_launch_agents() {

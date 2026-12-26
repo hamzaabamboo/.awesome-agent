@@ -29,6 +29,8 @@ TABLE = {
         46: (45, "/opt/node", MINE, True), 47: (45, "/opt/node", THEIRS, True), 48: (20, "/bin/bash", NONE, False),
         49: (48, "/opt/node", THEIRS, True), 60: (1, "/opt/tmux", NONE, False), 61: (60, "/opt/node", MINE, True),
         **{pid: (1, "/bin/bash", NONE, False) for pid in range(50, 60)},
+        70: (1, "sshd-session: me@notty", NONE, False), 71: (70, "/opt/fish", NONE, True), 72: (71, "/bin/bash", NONE, False),
+        73: (72, "/usr/bin/python3", NONE, True), 74: (72, "/opt/node", NONE, True),
     }.items()
 }
 LATE = [
@@ -78,6 +80,12 @@ class Ownership(unittest.TestCase):
         self.assertIn("From this session: 24.", self.matches(24, 32))
         self.assertIn("Matches: 2. Not known to be from this session: 1 (1 node).", self.matches(24, 32))
 
+    def test_over_ssh_only_what_the_connection_started_is_own(self):
+        self.assertEqual("", refused(guard.check_matches, (74,), TABLE, set(), 73))
+        for pid in (24, 29, 40, 41):
+            self.assertIn("None is from this session", refused(guard.check_matches, (pid,), TABLE, set(), 73), pid)
+
+
 class RealCalls(unittest.TestCase):
     """Runs the entry point against the real process list. The real commands are stubs that only print, and every call
     names its link by full path and sends signal 0, so nothing can be stopped even if a stub is missing."""
@@ -120,6 +128,11 @@ class RealCalls(unittest.TestCase):
             self.assert_refused("`-u` comes after", self.call(late, **{name: "1"}))
         self.assertEqual(f"REAL pkill -0 -f {self.marker} -u nobody -n \n".split(), self.call(late).stdout.split())
         self.assertIn("REAL pkill", self.call(late, SHELLOPTS="nounset").stdout)
+
+    def test_commands_over_ssh_are_checked_and_a_person_at_a_terminal_is_not(self):
+        late = f"pkill -f {self.marker} -u nobody -P 1"
+        self.assert_refused("`-u` comes after", self.call(late, SSH_CONNECTION="1.2.3.4 5 6.7.8.9 22"))
+        self.assertIn("REAL pkill", self.call(late, SSH_CONNECTION="1.2.3.4 5 6.7.8.9 22", SSH_TTY="/dev/ttys001").stdout)
 
     def test_own_process_reaches_the_real_command(self):
         for name in ("T3CODE_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID"):

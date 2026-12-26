@@ -53,6 +53,7 @@ REASON = (
 
 class Words(list):
     depth = 0
+    end = ""
 
 
 def segments(command):
@@ -89,7 +90,7 @@ def segments(command):
         if array:
             array = separator != ")"
         elif separator:
-            words.depth = depth
+            words.depth, words.end = depth, separator
             depth += (separator == "(") - (separator == ")")
             if depth >= 0:
                 yield words

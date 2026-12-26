@@ -101,11 +101,16 @@ class Session:
     def __init__(self, caller, processes, mine):
         self.processes, self.mine, self.callers = processes, mine, ancestors(caller, processes)
         self.below = started_below(processes)
-        agent = next((place for place, pid in enumerate(self.callers) if self.is_agent(pid)), 0)
+        agent = next((place for place, pid in enumerate(self.callers) if self.is_agent(pid) or self.is_ssh_login(pid)), 0)
         self.root = set(self.callers[:agent + 1])
 
     def is_agent(self, pid):
         return os.path.basename(self.processes[pid].path) in AGENTS
+
+    def is_ssh_login(self, pid):
+        """The shell that the ssh server started for this one connection."""
+        above = self.processes.get(self.processes[pid].parent)
+        return bool(above) and os.path.basename(above.path).startswith("sshd")
 
     def is_outside(self, pid):
         return self.is_agent(pid) or self.processes[pid].readable or bool(APPS.match(self.processes[pid].path))
