@@ -25,6 +25,7 @@ PARALLEL_SUITES=(
     "bash tests/test_agent_gates.sh"
     "bash tests/test_browser_windows.sh"
     "bash tests/test_heavy_jobs.sh"
+    "python3 -B tests/test_heavy_line.py"
     "python3 -B tests/test_github_account.py"
     "python3 -B tests/test_stop_guard.py"
     "python3 -B tests/test_stop_calls.py"

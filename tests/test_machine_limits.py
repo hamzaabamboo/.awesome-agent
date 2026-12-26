@@ -54,7 +54,9 @@ class Room(unittest.TestCase):
     def test_a_job_waits_for_room_and_then_starts(self):
         with mock.patch.object(heavy, "LOOK_AGAIN_SECONDS", 0.01), mock.patch("sys.stderr"), \
                 mock.patch.object(limits, "shortage", side_effect=["little disk", "little disk", None]) as asked:
-            self.assertIsNone(heavy.wait_for_room(time.monotonic() + 5))
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(heavy, "LOCK", Path(folder, "lock")), Path(folder, "lock").open("a+") as handle:
+                place = mock.Mock(position=lambda: (1, 1))
+                self.assertIsNone(heavy.wait_for_turn(handle, place, time.monotonic() + 5))
             self.assertEqual(asked.call_count, 3)
 
     def test_a_job_gives_up_with_a_message_and_does_not_run(self):

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""heavy <command...>: run one build, type check or test suite at a time, and only with enough free disk and little swap in use."""
+"""heavy <command...>: run one build, type check or test suite at a time, and only with enough free disk and little swap in use.
+
+Sessions listed in ~/.local/state/heavy-first.json (T3 thread ids, first one first) go before all others that wait. A running job is never stopped.
+"""
 import fcntl
 import json
 import os
@@ -11,21 +14,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared/guards"))
 import limits
+from line import Place
 
 LOCK = Path(os.environ.get("HEAVY_LOCK", Path.home() / ".local/state/heavy.lock"))
-WAIT_SECONDS = int(os.environ.get("HEAVY_WAIT", "1800"))
-LOOK_AGAIN_SECONDS = 5
+WAIT_SECONDS = int(os.environ.get("HEAVY_WAIT", "2700"))
+LOOK_AGAIN_SECONDS = 1
 TELL_AFTER_SECONDS = 300
 TELL_AGAIN_SECONDS = 1800
 FORGET_SECONDS = 60
-
-
-class WaitedTooLong(Exception):
-    pass
-
-
-def give_up(*_):
-    raise WaitedTooLong
 
 
 def holder(handle):
@@ -37,16 +33,12 @@ def holder(handle):
         return "another job"
 
 
-def take_slot(handle, deadline):
+def take_slot(handle):
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return
+        return True
     except BlockingIOError:
-        print(f"heavy: waiting for {holder(handle)}", file=sys.stderr, flush=True)
-    signal.signal(signal.SIGALRM, give_up)
-    signal.alarm(max(1, round(deadline - time.monotonic())))
-    fcntl.flock(handle, fcntl.LOCK_EX)
-    signal.alarm(0)
+        return False
 
 
 def note_shortage(session, missing, now=time.time, send=subprocess.Popen):
@@ -69,22 +61,36 @@ def note_shortage(session, missing, now=time.time, send=subprocess.Popen):
     file.write_text(json.dumps(state))
 
 
-def wait_for_room(deadline):
-    """Keeps the slot while it waits, so that no other job starts on a machine that is already short."""
-    allowed, told = limits.limits(), False
-    while missing := limits.shortage(allowed):
-        if not told:
-            print(f"heavy: not started yet, this machine is too full. {missing}. Waiting up to {round(deadline - time.monotonic())} s", file=sys.stderr, flush=True)
-            told = True
-        try:
-            note_shortage(allowed.get("tell"), missing)
-        except OSError:
-            pass
+def wait_for_turn(handle, place, deadline):
+    """Returns None with the slot taken, or why the job never started. While there is no room the slot stays free, so that a session listed first can still pass."""
+    allowed, told, short = limits.limits(), False, False
+    while True:
+        number, waiting = place.position()
+        free, missing = take_slot(handle), None
+        if free and number == 1:
+            missing = limits.shortage(allowed)
+            if not missing:
+                return None
+        if free:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        cause = holder(handle) if not free else "the jobs before it"
         left = deadline - time.monotonic()
+        if missing:
+            try:
+                note_shortage(allowed.get("tell"), missing)
+            except OSError:
+                pass
+            if not short:
+                print(f"heavy: not started yet, this machine is too full. {missing}. Place {number} of {waiting} in line, waiting up to {max(0, round(left))} s", file=sys.stderr, flush=True)
+        elif not told:
+            print(f"heavy: place {number} of {waiting} in line, waiting for {cause}", file=sys.stderr, flush=True)
+        told, short = True, short or bool(missing)
         if left <= 0:
-            return missing
+            if missing:
+                return (f"heavy: NOT STARTED after {WAIT_SECONDS} s. This is no failed build or test: the job never ran, because this machine is too full. "
+                        f"{missing}. Try again later, and do not start it without heavy: swap that fills the disk crashes this machine.")
+            return f"heavy: gave up after {WAIT_SECONDS} s, the job never started, place {number} of {waiting} in line, waiting for {cause}"
         time.sleep(min(LOOK_AGAIN_SECONDS, left))
-    return None
 
 
 def run(command):
@@ -104,21 +110,22 @@ def main():
     LOCK.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + WAIT_SECONDS
     with open(LOCK, "a+") as handle:
+        place = Place(LOCK.with_name("heavy-line"), LOCK.with_name("heavy-first.json"), os.environ.get("T3CODE_THREAD_ID"))
         try:
-            take_slot(handle, deadline)
-        except WaitedTooLong:
-            print(f"heavy: gave up after {WAIT_SECONDS} s, the job never started, still running: {holder(handle)}", file=sys.stderr)
+            problem = wait_for_turn(handle, place, deadline)
+        finally:
+            place.leave()
+        if problem:
+            print(problem, file=sys.stderr)
             return 75
         handle.truncate(0)
         job = {"pid": os.getpid(), "cwd": os.getcwd(), "since": time.strftime("%H:%M:%S"), "command": " ".join(command)[:200]}
         handle.write(json.dumps(job))
         handle.flush()
-        missing = wait_for_room(deadline)
-        if missing:
-            print(f"heavy: NOT STARTED after {WAIT_SECONDS} s. This is no failed build or test: the job never ran, because this machine is too full. "
-                  f"{missing}. Try again later, and do not start it without heavy: swap that fills the disk crashes this machine.", file=sys.stderr)
-            return 75
-        return run(command)
+        try:
+            return run(command)
+        finally:
+            handle.truncate(0)
 
 
 if __name__ == "__main__":
