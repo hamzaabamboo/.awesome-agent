@@ -37,16 +37,18 @@ class Limits:
     creep: float = 0.2
     ceiling: float = 14.0
     smallest: float = 1.0
+    huge: float = 8.0
     tick: float = 2
     pause: float = 15
 
 
 def judge(samples, limits):
-    """("end" | "close" | None, reason) from (time, swap, free) samples, oldest first."""
+    """("end" | "end huge" | "close" | None, reason) from (time, swap, free) samples, oldest first."""
     now, swap, free = samples[-1]
     recent = [sample for sample in samples if now - sample[0] <= limits.window]
     grown = swap - min(used for _, used, _ in recent)
-    worse = grown >= limits.creep or max(left for _, _, left in recent) - free >= limits.creep
+    lost = max(left for _, _, left in recent) - free
+    worse = grown >= limits.creep or lost >= limits.creep
     fast = grown >= limits.growth
     if fast and free - grown < limits.reserve:
         return "end", f"swap grew {grown:.1f} GB in {limits.window:.0f} s and {free:.1f} GB of disk is left"
@@ -54,6 +56,8 @@ def judge(samples, limits):
         return "end", f"{free:.1f} GB of disk is left with {swap:.1f} GB of swap"
     if fast and swap >= limits.ceiling:
         return "end", f"swap is at {swap:.1f} GB and still growing"
+    if lost >= limits.growth and free - lost < limits.reserve:
+        return "end huge", f"free disk fell {lost:.1f} GB in {limits.window:.0f} s and {free:.1f} GB is left"
     if (fast and free - 2 * grown < limits.reserve) or (free < 2 * limits.floor and swap >= limits.floor_swap):
         return "close", f"swap {swap:.1f} GB (+{grown:.1f}), {free:.1f} GB of disk left"
     return None, ""
@@ -134,8 +138,8 @@ class Guard:
         while now - self.samples[0][0] > self.limits.window:
             self.samples.popleft()
         verdict, reason = judge(self.samples, self.limits)
-        if verdict == "end" and now >= self.quiet_until:
-            self.act(reason, now)
+        if verdict in ("end", "end huge") and now >= self.quiet_until:
+            self.act(reason, now, self.limits.smallest if verdict == "end" else self.limits.huge)
         elif verdict == "close" and now - self.last_close > 300:
             self.last_close = now
             self.log.write("CLOSE", f"{reason}. Biggest: {'; '.join(lines(self.jobs(), 3)) or 'none'}")
@@ -143,8 +147,8 @@ class Guard:
             self.last_scan = now
             self.log.status(swap, free, self.jobs())
 
-    def act(self, reason, now):
-        job = next((job for job in self.jobs() if job.size >= self.limits.smallest), None)
+    def act(self, reason, now, smallest):
+        job = next((job for job in self.jobs() if job.size >= smallest), None)
         if job is None:
             if now - self.nothing_at > 60:
                 self.nothing_at = now

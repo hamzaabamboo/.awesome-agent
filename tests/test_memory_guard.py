@@ -8,6 +8,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/memory-guard"))
 import guard
@@ -46,8 +47,10 @@ class Judge(unittest.TestCase):
         self.assertNotEqual(self.verdict((0, 9.0, 1.5), (40, 9.0, 1.5)), "end")
         self.assertEqual(self.verdict((0, 9.0, 1.9), (40, 9.3, 1.6)), "end")
 
-    def test_a_full_disk_without_swap_is_not_about_memory(self):
-        self.assertIsNone(self.verdict((0, 0.5, 3.0), (40, 0.5, 1.0)))
+    def test_a_disk_that_fills_without_swap_is_only_about_huge_jobs(self):
+        self.assertEqual(self.verdict((0, 1.9, 12.0), (40, 1.9, 6.5)), "end huge")
+        self.assertIsNone(self.verdict((0, 1.9, 16.0), (40, 1.9, 12.0)))
+        self.assertIsNone(self.verdict((0, 0.5, 1.5), (40, 0.5, 1.0)))
 
     def test_growth_before_the_window_does_not_count(self):
         self.assertIsNone(self.verdict((0, 1.0, 12.0), (50, 6.0, 7.0), (90, 6.1, 6.9)))
@@ -135,6 +138,22 @@ class Ending(unittest.TestCase):
     def test_reads_the_real_machine(self):
         self.assertGreater(disk_free(), 0)
         self.assertGreaterEqual(swap_used(), 0)
+
+
+class Acting(unittest.TestCase):
+    def ends(self, samples, size):
+        with tempfile.TemporaryDirectory() as folder:
+            watch = guard.Guard(LIMITS, guard.Log(Path(folder)), tell=False, clock=lambda: samples[-1][0])
+            watch.samples.extend(samples[:-1])
+            job = jobs.Job("x", [process(30, 1, "magick", size)])
+            with mock.patch.object(watch, "jobs", lambda: [job]), mock.patch.object(guard, "swap_used", lambda: samples[-1][1]), \
+                    mock.patch.object(guard, "disk_free", lambda: samples[-1][2]), mock.patch.object(guard, "end", return_value=[]) as end:
+                watch.step()
+            return end.called
+
+    def test_the_size_that_counts_depends_on_the_cause(self):
+        swapping, writing = [(0, 5.3, 10.8), (40, 9.6, 6.0)], [(0, 1.9, 12.0), (40, 1.9, 6.5)]
+        self.assertEqual([self.ends(swapping, 2), self.ends(writing, 2), self.ends(writing, 20)], [True, False, True])
 
 
 class Telling(unittest.TestCase):
