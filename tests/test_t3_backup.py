@@ -236,7 +236,7 @@ class Limits(unittest.TestCase):
 
     def test_every_mac_has_its_own(self):
         self.assertEqual([self.read(name)["low_disk_gb"] for name in ("a298", "tanyawats-macbook-pro", "unknown")], [11, 7, 11])
-        self.assertEqual(self.read("tanyawats-macbook-pro")["tell"], "Receptionist")
+        self.assertEqual([self.read(name)["tell"] for name in ("a298", "tanyawats-macbook-pro")], ["Receptionist", "MacBook harness guy"])
 
 
 class Install(unittest.TestCase):
