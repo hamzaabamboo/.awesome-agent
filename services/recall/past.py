@@ -28,8 +28,10 @@ WORD = re.compile(r"[a-z0-9]+")
 STOP = set("a an and are as at be by can do does did for from have how i if in is it me my of on or our should so "
            "some that the their them there these this to us was we what when where which who why will with you your "
            "need now one use into just".split())
-# Raising this rebuilds the index, for example after a change to what is redacted.
+# Raising this rebuilds the index. Servers that still run older code then rebuild it once more, by their own rules.
 VERSION = 3
+# Raise this after a change to what is redacted: the stored messages are then cleaned once, in place.
+REDACTION = 1
 TRIVIAL = set("a b c y n k ok okay yes no go continue next please thanks hello hi".split())
 HALF_LIFE_DAYS = 120
 MAX_CHARS = 60_000
@@ -73,7 +75,29 @@ def connect():
         create virtual table if not exists fts using fts5(words, content='', contentless_delete=1,
                                                           tokenize='porter unicode61');
     """)
+    if mark(db, "redaction") < REDACTION:
+        try:
+            clean_stored(db)
+        except sqlite3.OperationalError:
+            pass
     return db
+
+
+def clean_stored(db):
+    db.execute("pragma secure_delete=on")
+    with db:
+        db.execute("begin immediate")
+        for key, project, text in db.execute("select id, project, text from item").fetchall():
+            clean = redact(text)
+            if clean != text:
+                db.execute("update item set text=? where id=?", (clean, key))
+                db.execute("delete from fts where rowid=?", (key,))
+                db.execute("insert into fts(rowid,words) values(?,?)", (key, " ".join(terms(project + " " + clean))))
+        db.execute("insert into fts(fts) values('optimize')")
+    db.execute("vacuum")
+    db.execute("pragma wal_checkpoint(truncate)").fetchall()
+    with db:
+        mark(db, "redaction", REDACTION)
 
 
 def add(db, ts, project, source, ref, text, thread=None):

@@ -8,6 +8,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export HEAVY_LOCK="$work/heavy.lock"
 unset HEAVY_HELD
+export MACHINE_LIMITS='{}'
 failures=0
 
 fail() {

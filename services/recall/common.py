@@ -18,10 +18,12 @@ TOKEN_SHAPES = re.compile(r"""
   | \btskey-[\w-]{10,} | \bsbp_[A-Za-z0-9]{20,} | \bSG\.[\w-]{16,}\.[\w-]{16,} | \bdop_v1_[a-f0-9]{30,}
   | \bhooks\.slack\.com/(?:services|workflows|triggers)/[^\s"'<>)]+
   | \bdiscord(?:app)?\.com/api/webhooks/[^\s"'<>)]+
+  | (?<![\w.-])[MNO][\w-]{22,27}\.[\w-]{6,7}\.[\w-]{27,45}(?![\w-])
   | \beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*
 """, re.X | re.S)
 URL_LOGIN = re.compile(r"(\b[a-z][a-z0-9+.-]{0,20}://)[^\s/:@]{0,200}:[^\s/@]{1,200}@", re.I)
 BEARER = re.compile(r"(\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{12,}", re.I)
+DISCORD_SETUP = re.compile(r"(/discord:configure[ \t]+)[^\n]+")
 KEY_BLOCK = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S)
 LONG_MIXED = re.compile(r"(?<![\w/.-])(?=[A-Za-z0-9_]*[0-9])(?=[A-Za-z0-9_]*[A-Za-z])(?![0-9a-f]{40}(?![\w]))[A-Za-z0-9_]{32,}(?![\w/.-])")
 
@@ -59,6 +61,7 @@ def redact_shapes(text):
     text = TOKEN_SHAPES.sub(lambda match: HIDDEN + "\n" * match[0].count("\n"), text)
     text = URL_LOGIN.sub(rf"\1{HIDDEN}@", text)
     text = BEARER.sub(rf"\1{HIDDEN}", text)
+    text = DISCORD_SETUP.sub(rf"\1{HIDDEN}", text)
     return SPACED.sub(hide, PHRASE.sub(hide, text))
 
 

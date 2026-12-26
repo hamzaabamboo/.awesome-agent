@@ -65,6 +65,11 @@
             "type": "command",
             "command": "python3 /Users/vittayapalotai.tanyawat/.awesome-agent/shared/hooks/github_account.py",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 /Users/vittayapalotai.tanyawat/.awesome-agent/shared/hooks/browser_limit.py",
+            "timeout": 10
           }
         ]
       }

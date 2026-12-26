@@ -6,7 +6,7 @@ Continues T3 sessions that a usage limit or a dropped connection stopped. A plai
 
 ## What it does
 
-- **Finds** every open session whose last run with agent work failed on a limit or the connection. A compact run or a background notice after it does not hide it.
+- **Finds** every open session whose last run with agent work failed on a limit or the connection. A compact run or a background notice after it does not hide it. T3 stores some Antigravity limits as completed runs whose last message is only "Individual quota reached. … Resets in 1h38m0s."; those count too, and the reset time is worked out from that text.
 - **Waits** for the reset time that the provider gave, or until the provider's address has answered for ten minutes without a gap.
 - **Sends one message per stop**, at most two sessions per pass, through `t3 thread send`. The session keeps its model and account.
 - **Tells the user instead of trying again** when the continued run dies too, when a limit has no usable reset time or resets more than eight days later, when a message did not start the session, when the account was changed after the stop and nothing followed for 30 minutes, or when three days have passed. It then stays silent about that session until it has worked again. That goes as one line per session to the Receptionist, or to the harness session on a Mac without one.

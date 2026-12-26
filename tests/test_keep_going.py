@@ -13,6 +13,7 @@ import keep_going as kg
 NOON = datetime(2026, 12, 23, 12, 0, tzinfo=timezone(timedelta(hours=9)))
 LIMIT = {"class": "usage_limit", "message": "limit", "resetAt": kg.stamp(NOON + timedelta(hours=1))}
 DROP = {"class": "provider_error", "message": "API Error: Connection dropped (ECONNRESET)."}
+QUOTA = "Individual quota reached. Please upgrade your subscription to increase your limits."
 SCHEMA = """
 create table orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at, updated_at, payload_json);
 create table orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider_instance_id, status, requested_at, completed_at, payload_json);
@@ -40,7 +41,7 @@ class KeepGoing(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         settings = Path(folder.name) / "settings.json"
-        settings.write_text(json.dumps({"providerInstances": {"work_account": {"driver": "claudeAgent"}, "second": {"driver": "codex"}}}))
+        settings.write_text(json.dumps({"providerInstances": {"work_account": {"driver": "claudeAgent"}, "second": {"driver": "codex"}, "gemini": {"driver": "antigravity"}}}))
         patch = mock.patch.object(kg, "SETTINGS", settings)
         patch.start()
         self.addCleanup(patch.stop)
@@ -50,15 +51,18 @@ class KeepGoing(unittest.TestCase):
         self.db.execute("insert into orchestration_v2_projection_threads values (?, ?, null, null, ?, ?)",
                         (title, title, kg.stamp(NOON), json.dumps({"providerInstanceId": "work_account", **payload})))
 
-    def run_(self, thread, start, end, status="completed", items=("command_execution",), failure=None, by="agent", message="m", steer=(), **payload):
+    def run_(self, thread, start, end, status="completed", items=("command_execution",), failure=None, by="agent", message="m", steer=(),
+             text=None, account="work_account", **payload):
         ordinal = self.db.execute("select count(*) from orchestration_v2_projection_runs").fetchone()[0]
         run = f"{thread}:{ordinal}"
         ended = None if end is None else kg.stamp(after(end))
         body = {"userMessageId": message, "startedAt": kg.stamp(after(start)), **payload}
-        self.db.execute("insert into orchestration_v2_projection_runs values (?, ?, ?, 'work_account', ?, ?, ?, ?)",
-                        (run, thread, ordinal, status, kg.stamp(after(start)), ended, json.dumps(body)))
+        self.db.execute("insert into orchestration_v2_projection_runs values (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (run, thread, ordinal, account, status, kg.stamp(after(start)), ended, json.dumps(body)))
         rows = [("user_message", "completed", {"createdBy": by, "messageId": message})] * (by is not None) + [(kind, "completed", {}) for kind in items]
         rows += [("user_message", "completed", {"createdBy": person, "messageId": "s"}) for person in steer]
+        if text is not None:
+            rows.append(("assistant_message", "completed", {"text": text}))
         if failure:
             rows.append(("error", "failed", {"failure": failure}))
         for number, (kind, state, content) in enumerate(rows):
@@ -256,6 +260,44 @@ class KeepGoing(unittest.TestCase):
         with mock.patch.object(kg.subprocess, "run", side_effect=FileNotFoundError):
             self.assertIs(kg.send("x", "y"), False)
 
+    def quota_stop(self, thread, text, **more):
+        self.session(thread, providerInstanceId="gemini")
+        return self.run_(thread, -10, 0, text=text, account="gemini", **more)
+
+    def test_a_completed_run_that_ends_with_the_quota_notice(self):
+        for left, minutes in (("1h38m0s", 98), ("45m0s", 45), ("2d3h", 3060), ("166h49m4s", 10009), ("51m", 51)):
+            name = f"left {left}"
+            self.quota_stop(name, f"\n⚠ {QUOTA} Resets in {left}.\n")
+            stop = next(stop for stop in kg.find_stops(self.db, after(5)) if stop["title"] == name)
+            self.assertEqual((stop["kind"], (stop["reset"] - NOON) // timedelta(minutes=1)), ("limit", minutes))
+            self.assertEqual(dict(self.pass_(minutes))[name], "wait")
+            self.assertEqual(dict(self.pass_(minutes + 4))[name], "send")
+            self.db.execute("delete from orchestration_v2_projection_threads where thread_id = ?", (name,))
+
+    def test_a_message_about_quotas_is_no_stop(self):
+        notice = f"⚠ {QUOTA} Resets in 1h38m0s."
+        for number, text in enumerate((f"The log shows: {notice}", f"{notice}\n\nThat is why the job stopped.", f'"{notice}"', f"> {notice}", f"`{notice}`",
+                                       f"{notice} I will continue then.", "Individual quota reached 80% in the test.", "The quota resets in 2h.")):
+            self.quota_stop(f"writes {number}", text)
+        self.session("other account")
+        self.run_("other account", -10, 0, text=notice)
+        self.quota_stop("went on", notice)
+        self.db.execute("insert into orchestration_v2_projection_turn_items select run_id, thread_id, 99, 'command_execution', status, updated_at, '{}'"
+                        " from orchestration_v2_projection_turn_items where thread_id = 'went on' and type = 'assistant_message'")
+        self.assertEqual(self.pass_(200), [])
+
+    def test_a_continued_run_that_ends_with_the_notice_is_a_second_failure(self):
+        self.quota_stop("Shop guy", f"⚠ {QUOTA} Resets in 1h0m0s.")
+        self.assertEqual(self.pass_(62), [("Shop guy", "send")])
+        self.run_("Shop guy", 63, 64, text=f"⚠ {QUOTA} Resets in 3h0m0s.", account="gemini")
+        self.assertEqual(self.pass_(66), [("Shop guy", "tell")])
+        self.assertEqual(self.pass_(300), [("Shop guy", "leave")])
+        self.assertEqual([thread for thread, _ in self.sent], ["Shop guy", "Receptionist"])
+
+    def test_a_notice_without_a_time_goes_to_the_user(self):
+        self.quota_stop("Shop guy", QUOTA)
+        self.assertEqual(self.pass_(5), [("Shop guy", "tell")])
+
     def test_a_run_that_is_just_starting(self):
         for status in ("starting", "preparing"):
             self.stopped(status)
@@ -287,9 +329,13 @@ class KeepGoing(unittest.TestCase):
         self.run_("remark", 5, 6, items=("notification", "reasoning", "assistant_message"), by=None)
         self.stopped("failed start")
         self.run_("failed start", 5, 6, "failed", items=("notification",), by=None, failure={"class": "provider_error", "message": "timed out while starting up"})
+        self.stopped("background command")
+        self.run_("background command", 5, 6, items=("notification", "command_execution"), by=None)
+        self.stopped("went on by itself")
+        self.run_("went on by itself", 5, 6, items=("notification", "command_execution", "assistant_message"), by=None)
         self.stopped("reply to a person")
         self.run_("reply to a person", 5, 6, items=("assistant_message",), by="user")
-        self.assertEqual(self.pass_(62), [("remark", "send"), ("failed start", "send")])
+        self.assertEqual(self.pass_(62), [("remark", "send"), ("failed start", "send"), ("background command", "wait")])
 
     def test_held_work_that_ends_after_the_message_counts_as_good(self):
         self.stopped()

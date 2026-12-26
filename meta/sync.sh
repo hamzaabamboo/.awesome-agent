@@ -386,7 +386,7 @@ render_agents_prompt() {
     cat "$CORE_PROFILE" > "$AGENTS_MD"
 
     local machine machine_file
-    machine="${AGENT_MACHINE:-$(hostname -s | tr '[:upper:]' '[:lower:]')}"
+    machine="${AGENT_MACHINE:-$( { scutil --get LocalHostName 2>/dev/null || hostname -s; } | tr '[:upper:]' '[:lower:]')}"
     for machine_file in "$PROJECT_ROOT/shared/machines/$machine.md" "$PROJECT_ROOT/shared/machines/$machine.local.md"; do
         [ -f "$machine_file" ] || continue
         printf '\n' >> "$AGENTS_MD"

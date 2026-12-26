@@ -18,6 +18,7 @@ PYTHON = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.execut
 sys.path.insert(0, str(SERVICE))
 import common  # noqa: E402
 SECRET = "ghp_" + "a1B2c3D4e5" * 4
+BOT_TOKEN = ".".join(("MTIz" + "NDU2" * 5, "Gx-9_a", "madeUp0" * 5 + "abc"))
 
 
 class Recall(unittest.TestCase):
@@ -137,6 +138,35 @@ class Recall(unittest.TestCase):
             self.assertEqual(redact(text), text)
         for text, kind in (("  token: string;", ".ts"), ("password: ${DB_PASSWORD}", ".yml"), ("def f(token: str):", ".py")):
             self.assertEqual(redact_code(text, kind), text)
+
+    def test_discord_bot_tokens(self):
+        from common import redact, redact_code
+        for first in (BOT_TOKEN, "NDU2" * 6 + "Mg" + BOT_TOKEN[24:], "ODk" * 9 + BOT_TOKEN[24:]):
+            for text in ("/discord:configure {}", "the bot is {}, restart it", "DISCORD={}", "\"{}\""):
+                self.assertNotIn("madeUp0", redact(text.format(first)), text)
+                self.assertNotIn(first[:20], redact(text.format(first)), text)
+            self.assertNotIn("madeUp0", redact_code(f"const bot = '{first}';", ".ts"))
+        self.assertEqual(redact("/discord:configure walnut-1\nnext line"), "/discord:configure [redacted]\nnext line")
+        for text in ("MyVeryLongComponentNameHere.render.anotherLongNameOfAThing.x", "run `/discord:configure` first", "example.com.au", "1.2.3"):
+            self.assertEqual(redact(text), text)
+
+    def test_messages_stored_before_a_new_rule_are_cleaned_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = {**os.environ, "RECALL_HOME": folder}
+            tool = "import sys; sys.path.insert(0, sys.argv[1]); import past; "
+            old = tool + ("past.redact = lambda text: text; past.REDACTION = 0; db = past.connect()\n"
+                          "with db:\n past.add(db, 1, 'shop', 't3', 'a', 'walnut /discord:configure ' + sys.argv[2])\n"
+                          " past.add(db, 2, 'shop', 't3', 'b', 'the buy button is orange')\n")
+            new = tool + "db = past.connect(); print(db.execute('select id, ref, text from item order by id').fetchall(), [hit['ref'] for hit in past.search(db, 'walnut')])"
+            run = lambda code: subprocess.run([PYTHON, "-c", code, str(SERVICE), BOT_TOKEN], env=env, capture_output=True, text=True, check=True).stdout
+            stored = lambda: b"".join(path.read_bytes() for path in (Path(folder) / ".local/state/past").iterdir())
+            run(old)
+            self.assertIn(BOT_TOKEN.encode(), stored())
+            expected = "[(1, 'a', 'walnut /discord:configure [redacted]'), (2, 'b', 'the buy button is orange')] ['a']\n"
+            self.assertEqual(run(new), expected)
+            for part in BOT_TOKEN.split("."):
+                self.assertNotIn(part.lower().encode(), stored().lower())
+            self.assertEqual(run(new), expected)
 
     def test_a_key_over_many_lines_is_hidden_and_line_numbers_stay(self):
         self.file("code/shop/src/pem.ts", "const walnutKey = `-----BEGIN PRIVATE KEY-----\nMIIEwalnutsecret\n-----END PRIVATE KEY-----`;\nconst walnut = 2;\n")

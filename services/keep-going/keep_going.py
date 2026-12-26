@@ -38,6 +38,8 @@ KILLED = {"process_exited_nonzero", "process_killed_by_signal", "process_exited"
 TIMER = "scheduled-task-message:"
 CONNECTION = re.compile(r"ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ENETDOWN|No response from API|Can't reach the API|Connection (?:dropped|error|failed)"
                         r"|stream disconnected|network error|event stream closed", re.I)
+QUOTA_NOTICE = re.compile(r"\s*(?:⚠\ufe0f?\s*)?(?:Individual quota reached\.|Third-party quota reached\.|You have reached your Antigravity quota for this period\.)"
+                          r"(?: Please [^.\n]*\.)?(?:\s*Resets in (?=\d)(?:(?P<days>\d+)d)?(?:(?P<hours>\d+)h)?(?:(?P<minutes>\d+)m)?(?:(?P<seconds>\d+)s)?)?\.?\s*")
 LOOK_BACK = timedelta(days=11)
 TOO_LATE = timedelta(hours=72)
 STEADY = timedelta(minutes=10)
@@ -66,6 +68,19 @@ def failed_threads(db, since, now):
     return [row[0] for row in db.execute(
         "select distinct thread_id from orchestration_v2_projection_turn_items"
         " where type = 'error' and status = 'failed' and updated_at > ? and updated_at <= ?", (stamp(since), stamp(now)))]
+
+
+def quota_accounts():
+    """Accounts whose provider reports a limit as an ordinary last message of a completed run."""
+    return ["antigravity", *(name for name, account in accounts().items() if account.get("driver") == "antigravity" and name != "antigravity")]
+
+
+def quota_threads(db, since, now):
+    names = quota_accounts()
+    return [row[0] for row in db.execute(
+        "select thread_id from orchestration_v2_projection_threads t where updated_at > ? and deleted_at is null and archived_at is null"
+        " and exists (select 1 from orchestration_v2_projection_runs r where r.thread_id = t.thread_id"
+        f" and r.provider_instance_id in ({','.join('?' * len(names))}))", (stamp(since), *names))]
 
 
 def listed(db, thread_id, now):
@@ -97,7 +112,9 @@ def item_types(db, run):
 
 
 def did_work(types):
-    """A reply counts only when a message asked for it, not as a remark on a background notice."""
+    """A run that nobody asked for counts only with both work and a reply: a limited session can still end a background command."""
+    if "assistant_message" not in types and "user_message" not in types:
+        return False
     return bool(types - NO_WORK - TALK) or {"assistant_message", "user_message"} <= types
 
 
@@ -108,7 +125,22 @@ def sent_by_user(db, run):
     return any(message.get("createdBy") == "user" and not str(message.get("messageId")).startswith(TIMER) for message in messages)
 
 
+def quota_notice(db, run):
+    """The reset time when a completed run ends with nothing but the provider's limit notice, else no kind."""
+    row = db.execute("select type, updated_at, payload_json from orchestration_v2_projection_turn_items where run_id = ?"
+                     f" and type not in ({','.join('?' * len(NO_WORK))}) order by ordinal desc limit 1", (run["run_id"], *NO_WORK)).fetchone()
+    notice = row and row["type"] == "assistant_message" and QUOTA_NOTICE.fullmatch(json.loads(row["payload_json"]).get("text") or "")
+    if not notice:
+        return None, None
+    left = {unit: int(count) for unit, count in notice.groupdict().items() if count}
+    return "limit", moment(row["updated_at"]) + timedelta(**left) if left else None
+
+
 def failure_of(db, run):
+    if run["status"] == "completed" and run["provider_instance_id"] in quota_accounts():
+        return quota_notice(db, run)
+    if run["status"] != "failed":
+        return None, None
     row = db.execute("select payload_json from orchestration_v2_projection_turn_items where run_id = ? and type = 'error'"
                      " and status = 'failed' order by updated_at desc, ordinal desc limit 1", (run["run_id"],)).fetchone()
     failure = (json.loads(row[0]).get("failure") or {}) if row else {}
@@ -138,8 +170,8 @@ def last_stop(db, thread_id, now):
     for run, payload in finished:
         types, by_user = item_types(db, run), sent_by_user(db, run)
         worked = did_work(types)
+        kind, reset = failure_of(db, run)
         if stop is None:
-            kind, reset = failure_of(db, run) if run["status"] == "failed" else (None, None)
             if "run_interrupt_request" in types:
                 return None
             if kind is None:
@@ -149,7 +181,7 @@ def last_stop(db, thread_id, now):
             stop = {"run": run["run_id"], "kind": kind, "reset": reset, "at": moment(run["completed_at"]),
                     "account": run["provider_instance_id"], "last_good": None,
                     "timer": str(payload.get("userMessageId")).startswith(TIMER)}
-        good = moment(run["completed_at"]) if run["status"] == "completed" and worked else moment(run["requested_at"]) if by_user else None
+        good = moment(run["completed_at"]) if run["status"] == "completed" and worked and not kind else moment(run["requested_at"]) if by_user else None
         if good:
             stop["last_good"] = good
             break
@@ -158,7 +190,8 @@ def last_stop(db, thread_id, now):
 
 def find_stops(db, now, since=None):
     stops = []
-    for thread_id in failed_threads(db, max(since or now - LOOK_BACK, now - LOOK_BACK), now):
+    start = max(since or now - LOOK_BACK, now - LOOK_BACK)
+    for thread_id in dict.fromkeys(failed_threads(db, start, now) + quota_threads(db, start, now)):
         try:
             session = open_session(db, thread_id, now)
             stop = session and last_stop(db, thread_id, now)
@@ -189,13 +222,16 @@ def closed_hours(db, stop, now):
     return None
 
 
+def accounts():
+    try:
+        return json.loads(SETTINGS.read_text()).get("providerInstances", {})
+    except (OSError, ValueError):
+        return {}
+
+
 def host_of(account):
     """The address to test for an account; one that is not listed still shows whether the internet works."""
-    try:
-        accounts = json.loads(SETTINGS.read_text()).get("providerInstances", {})
-    except (OSError, ValueError):
-        accounts = {}
-    return HOSTS.get(accounts.get(account, {}).get("driver", account), HOSTS["claudeAgent"])
+    return HOSTS.get(accounts().get(account, {}).get("driver", account), HOSTS["claudeAgent"])
 
 
 def answers(host):
@@ -243,7 +279,7 @@ def decide(db, stop, state, now, probe):
         return "tell", "it hit a usage limit without a usable reset time"
     if stop["kind"] == "limit" and stop["reset"] > stop["at"] + LOOK_BACK - TOO_LATE:
         return "tell", "its usage limit resets only in more than a week"
-    due = (stop["reset"] or stop["at"]) + timedelta(minutes=1)
+    due = (stop["reset"] or stop["at"]) + timedelta(minutes=2)
     if now < due:
         return "wait", "limit not reset" if stop["kind"] == "limit" else "just stopped"
     if now > due + TOO_LATE:
