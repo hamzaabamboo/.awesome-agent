@@ -68,7 +68,8 @@ def failed_threads(db, since, now):
         " where type = 'error' and status = 'failed' and updated_at > ? and updated_at <= ?", (stamp(since), stamp(now)))]
 
 
-def open_session(db, thread_id, now):
+def listed(db, thread_id, now):
+    """Title and stored data of a session the user has not put away, or None. Workers and side chats never count."""
     row = db.execute("select * from orchestration_v2_projection_threads where thread_id = ?", (thread_id,)).fetchone()
     if row is None or row["deleted_at"] or row["archived_at"]:
         return None
@@ -80,9 +81,14 @@ def open_session(db, thread_id, now):
     settled = thread.get("settledOverride") == "settled" and (not thread.get("settledAt") or moment(thread["settledAt"]) <= now)
     if settled or (thread.get("snoozedUntil") and moment(thread["snoozedUntil"]) > now):
         return None
-    asked = db.execute("select 1 from orchestration_v2_projection_runtime_requests where thread_id = ? and status = 'pending' limit 1",
-                       (thread_id,)).fetchone()
-    return None if asked else {"thread": thread_id, "title": row["title"], "account_now": thread.get("providerInstanceId")}
+    return row["title"], thread
+
+
+def open_session(db, thread_id, now):
+    known = listed(db, thread_id, now)
+    asked = known and db.execute("select 1 from orchestration_v2_projection_runtime_requests where thread_id = ? and status = 'pending' limit 1",
+                                 (thread_id,)).fetchone()
+    return None if not known or asked else {"thread": thread_id, "title": known[0], "account_now": known[1].get("providerInstanceId")}
 
 
 def item_types(db, run):

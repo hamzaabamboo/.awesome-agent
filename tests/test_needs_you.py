@@ -1,0 +1,239 @@
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/needs-you"))
+import needs_you as ny
+
+kg = ny.kg
+NOON = datetime(2026, 12, 23, 12, 0, tzinfo=timezone(timedelta(hours=9)))
+ASK = "All done.\n\nNeeds user: pick the red or the blue logo."
+SCHEMA = """
+create table orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at, updated_at, payload_json);
+create table orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider_instance_id, status, requested_at, completed_at, payload_json);
+create table orchestration_v2_projection_turn_items (run_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json);
+create table orchestration_v2_projection_runtime_requests (runtime_request_id, thread_id, node_id, kind, status, created_at);
+create table projection_projects (project_id, workspace_root);
+"""
+
+
+def after(minutes):
+    return NOON + timedelta(minutes=minutes)
+
+
+class Questions(unittest.TestCase):
+    def check(self, text, question):
+        self.assertEqual(ny.question_in(text), question)
+
+    def test_plain_bold_and_list_lines(self):
+        self.check(ASK, "pick the red or the blue logo.")
+        self.check("**Needs user:** say go.", "say go.")
+        self.check("**Needs user**: say go.", "say go.")
+        self.check("**Needs user: say go.**", "say go.")
+        self.check("- External blocker: the bank must answer.\n- Tests pass.", "the bank must answer.")
+        self.check("2. needs user: say go.\n   It takes a minute.\n3. Pushed.", "say go.\n   It takes a minute.")
+
+    def test_a_list_or_code_after_a_colon_belongs_to_it(self):
+        self.check("**Needs user**, same two questions as before:\n\n1. Red?\n\n2. Big?\n\nThe rest is done.", "same two questions as before:\n1. Red?\n2. Big?")
+        self.check("Needs user: paste this:\n```\na\n\nb\n```\nThen I go on.", "paste this:\n```\na\n\nb\n```")
+
+    def test_several_lines_become_one_question(self):
+        self.check("Needs user: red or blue?\nExternal blocker: the key is missing.", "red or blue?\n\nthe key is missing.")
+
+    def test_no_question(self):
+        for text in ("Done.", "The form needs user names.", "Needs user accounts first.", "Needs user: none.", "Needs user: nothing right now",
+                     "```\nNeeds user: example\n```", "The line `Needs user:` is missing."):
+            self.check(text, None)
+
+    def test_local_links_and_long_texts(self):
+        self.assertEqual(ny.tidy("Hear [this](/Users/x/a.mp3) or [that](https://x.jp/b)."), "Hear this or [that](https://x.jp/b).")
+        self.assertLess(len(ny.tidy("word " * 2000)), ny.LONGEST + 40)
+
+
+class NeedsYou(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+        self.db.execute("insert into projection_projects values ('shop', '/home/me/code/shop'), ('firm', '/home/me/firm/app')")
+        self.state, self.calls, self.online = {"asks": {}}, [], True
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.accounts = Path(folder.name) / "accounts.json"
+        self.accounts.write_text('{"managed": "firm_account"}')
+        patch = mock.patch.object(ny, "ACCOUNTS", self.accounts)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def session(self, title, **payload):
+        body = {"providerInstanceId": "own", "projectId": "shop", **payload}
+        self.db.execute("insert into orchestration_v2_projection_threads values (?, ?, null, null, ?, ?)", ("t:" + title, title, kg.stamp(NOON), json.dumps(body)))
+
+    def change(self, title, **payload):
+        row = self.db.execute("select payload_json from orchestration_v2_projection_threads where title = ?", (title,)).fetchone()
+        self.db.execute("update orchestration_v2_projection_threads set payload_json = ? where title = ?", (json.dumps({**json.loads(row[0]), **payload}), title))
+
+    def run_(self, title, end, text=None, by="user", said="hi", status="completed", work=True, account="own"):
+        ordinal = self.db.execute("select count(*) from orchestration_v2_projection_runs").fetchone()[0]
+        run, start = f"r{ordinal}", kg.stamp(after((end or 0) - 1))
+        ended = None if end is None else kg.stamp(after(end))
+        self.db.execute("insert into orchestration_v2_projection_runs values (?, ?, ?, ?, ?, ?, ?, '{}')", (run, "t:" + title, ordinal, account, status, start, ended))
+        items = [("user_message", {"createdBy": by, "messageId": f"m{ordinal}", "text": said}, start)] * bool(by)
+        items += [("command_execution", {}, start)] * work + [("assistant_message", {"text": text}, ended)] * bool(text)
+        for number, (kind, content, when) in enumerate(items):
+            self.db.execute("insert into orchestration_v2_projection_turn_items values (?, ?, null, ?, ?, 'completed', ?, ?)",
+                            (run, "t:" + title, ordinal * 100 + number, kind, when or start, json.dumps(content)))
+
+    def request(self, title, card, kind="user_input", minute=0):
+        self.db.execute("insert into orchestration_v2_projection_runtime_requests values ('q1', ?, 'n1', ?, 'pending', ?)", ("t:" + title, kind, kg.stamp(after(minute))))
+        self.db.execute("insert into orchestration_v2_projection_turn_items values ('r', ?, 'n1', 1, ?, 'waiting', ?, ?)",
+                        ("t:" + title, "user_input_request" if kind == "user_input" else "approval_request", kg.stamp(after(minute)), json.dumps(card)))
+
+    def pass_(self, minutes):
+        def call(verb, content):
+            if self.online:
+                self.calls.append((verb, content))
+            return self.online
+        return [(who, action) for who, action, _ in ny.run_pass(self.db, self.state, after(minutes), call, lambda _: None, ["/home/me/firm"], "env")]
+
+    def sent(self):
+        return [content for verb, content in self.calls if verb == "send"]
+
+    def test_a_question_is_sent_once_after_two_minutes(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.assertEqual(self.pass_(1), [("Shop guy", "wait")])
+        self.assertEqual(self.pass_(2), [("Shop guy", "sent")])
+        self.assertEqual(self.pass_(60), [])
+        [ping] = self.sent()
+        self.assertEqual((ping["who"], ping["question"], ping["private"]), ("Shop guy", "pick the red or the blue logo.", False))
+        self.assertEqual(ping["link"], "https://app.t3.codes/threads/env/t%3AShop%20guy")
+
+    def test_an_answer_marks_the_ping_and_the_next_question_is_new(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.pass_(3)
+        self.run_("Shop guy", None, status="running", said="red")
+        self.db.execute("update orchestration_v2_projection_turn_items set updated_at = ? where run_id = 'r1'", (kg.stamp(after(5)),))
+        self.assertEqual(self.pass_(6), [("Shop guy", "done")])
+        self.db.execute("update orchestration_v2_projection_runs set status = 'completed', completed_at = ? where run_id = 'r1'", (kg.stamp(after(8)),))
+        self.run_("Shop guy", 9, ASK, by=None)
+        self.assertEqual(self.pass_(12), [("Shop guy", "sent")])
+        self.assertEqual([verb for verb, _ in self.calls], ["send", "done", "send"])
+        self.assertEqual(self.calls[0][1]["key"], self.calls[1][1]["key"])
+
+    def test_agents_and_notices_neither_answer_nor_repeat_it(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.pass_(3)
+        self.run_("Shop guy", 4, "Noted.", by=None, work=False)
+        self.assertEqual(self.pass_(5), [])
+        self.run_("Shop guy", None, by="agent", status="running")
+        self.assertEqual(self.pass_(6), [])
+        self.db.execute("update orchestration_v2_projection_runs set status = 'cancelled', completed_at = ? where status = 'running'", (kg.stamp(after(7)),))
+        self.db.execute("delete from orchestration_v2_projection_turn_items where run_id = 'r2'")
+        self.run_("Shop guy", 8, ASK, by="agent")
+        self.assertEqual(self.pass_(12), [])
+
+    def test_a_question_that_is_dropped_or_put_away_is_marked(self):
+        for title in ("Shop guy", "Game guy"):
+            self.session(title)
+            self.run_(title, 0, ASK)
+        self.pass_(3)
+        self.run_("Shop guy", 5, "Solved it myself.", by="agent")
+        self.change("Game guy", settledOverride="settled")
+        self.assertEqual(sorted(self.pass_(8)), [("Game guy", "done"), ("Shop guy", "done")])
+
+    def test_what_the_user_has_read_is_left_alone(self):
+        self.session("Shop guy", lastVisitedAt=kg.stamp(after(0.1)))
+        self.session("Game guy", opens={"openedAt": after(1).timestamp() * 1000})
+        self.session("Farm guy", lastVisitedAt=kg.stamp(after(-1)))
+        for title in ("Shop guy", "Game guy", "Farm guy"):
+            self.run_(title, 0, ASK)
+        self.assertEqual(sorted(self.pass_(5)), [("Farm guy", "sent"), ("Game guy", "seen"), ("Shop guy", "seen")])
+
+    def test_sessions_that_never_ping(self):
+        for title, payload in {"settled": {"settledOverride": "settled"}, "snoozed": {"snoozedUntil": kg.stamp(after(900))},
+                               "worker": {"lineage": {"relationshipToParent": "subagent"}}, "side chat": {"lineage": {"sideChat": True}}, "archived": {}}.items():
+            self.session(title, **payload)
+            self.run_(title, 0, ASK)
+        self.db.execute("update orchestration_v2_projection_threads set archived_at = 'x' where title = 'archived'")
+        self.session("busy")
+        self.run_("busy", 0, ASK)
+        self.run_("busy", None, by="agent", status="running")
+        self.session("failed")
+        self.run_("failed", 0, ASK, status="failed")
+        self.assertEqual(self.pass_(5), [])
+
+    def test_company_sessions_send_no_content(self):
+        self.session("by account", providerInstanceId="firm_account")
+        self.session("by folder", projectId="firm")
+        self.session("moved away")
+        self.session("unknown project", projectId="gone")
+        for title in ("by account", "by folder", "unknown project"):
+            self.run_(title, 0, ASK)
+        self.run_("moved away", 0, ASK, account="firm_account")
+        self.pass_(5)
+        self.assertEqual(len(self.sent()), 4)
+        for ping in self.sent():
+            self.assertEqual((ping["private"], ping["question"], ping["options"]), (True, "", []))
+        self.assertNotIn("logo", json.dumps([self.calls, self.state]))
+
+    def test_an_unreadable_account_list_makes_everything_private(self):
+        self.accounts.write_text("{")
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.pass_(5)
+        self.assertTrue(self.sent()[0]["private"])
+
+    def test_question_card_and_approval(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", None, status="running")
+        self.request("Shop guy", {"questions": [{"question": "Publish now?", "options": [{"label": "Yes"}, {"label": "No"}]}]})
+        self.assertEqual(self.pass_(3), [("Shop guy", "sent")])
+        self.assertEqual((self.sent()[0]["question"], self.sent()[0]["options"]), ("Publish now?", ["Yes", "No"]))
+        self.assertEqual(self.pass_(5), [])
+        self.db.execute("update orchestration_v2_projection_runtime_requests set status = 'resolved'")
+        self.assertEqual(self.pass_(7), [("Shop guy", "done")])
+
+    def test_approval_shows_the_command(self):
+        self.session("Shop guy")
+        self.request("Shop guy", {"requestKind": "command", "prompt": "rm -rf dist"}, kind="command")
+        self.pass_(3)
+        self.assertEqual((self.sent()[0]["question"], self.sent()[0]["options"]), ("May I do this?\nrm -rf dist", ["Approve", "Decline"]))
+
+    def test_nothing_is_lost_or_doubled_while_the_other_mac_sleeps(self):
+        self.session("Shop guy")
+        self.session("Game guy")
+        self.run_("Shop guy", 0, ASK)
+        self.run_("Game guy", 0, ASK)
+        self.online = False
+        self.assertEqual(sorted(self.pass_(3)), [("Game guy", "later"), ("Shop guy", "later")])
+        self.change("Game guy", lastVisitedAt=kg.stamp(after(4)))
+        self.online = True
+        self.assertEqual(sorted(self.pass_(90)), [("Game guy", "seen"), ("Shop guy", "sent")])
+        self.online = False
+        self.change("Shop guy", settledOverride="settled")
+        self.assertEqual(self.pass_(92), [("Shop guy", "done later")])
+        self.online = True
+        self.assertEqual(self.pass_(94), [("Shop guy", "done")])
+        self.assertEqual(self.pass_(96), [])
+        self.assertEqual([verb for verb, _ in self.calls], ["send", "done"])
+
+    def test_one_broken_session_does_not_stop_the_others(self):
+        self.session("Shop guy")
+        self.session("broken")
+        self.run_("Shop guy", 0, ASK)
+        self.run_("broken", 0, ASK)
+        self.db.execute("update orchestration_v2_projection_turn_items set payload_json = '{' where thread_id = 't:broken'")
+        with mock.patch("sys.stderr"):
+            self.assertEqual(self.pass_(3), [("Shop guy", "sent")])
+
+
+if __name__ == "__main__":
+    unittest.main()

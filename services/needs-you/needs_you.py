@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Pings the user once for every question an open T3 session has for them, and marks the ping when it is answered.
+
+needs_you.py             one pass; launchd starts it every two minutes
+needs_you.py --dry-run   prints every open question and what a pass would do now; sends and stores nothing
+"""
+import argparse
+from datetime import datetime, timedelta, timezone
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "services/keep-going"))
+import keep_going as kg
+
+HOME = Path.home()
+CONFIG = ROOT / "shared/needs-you.local.json"
+ACCOUNTS = HOME / ".config/agent-usage/accounts.json"
+ENVIRONMENT = HOME / ".t3/userdata/environment-id"
+STATE = HOME / ".local/state/needs-you/state.json"
+PLIST = HOME / "Library/LaunchAgents/com.awesome-agent.needs-you.plist"
+LINK = "https://app.t3.codes/threads/{}/{}"
+FRESH = timedelta(minutes=2)
+FORGET = timedelta(days=30)
+LONGEST = 1500
+MARK = re.compile(r"^[\s>#*_+-]*(?:\d+[.)]\s*)?[*_]*(?:needs user|external blocker)\b[*_]*\s*(?:[:,.–—-]|$)[*_\s]*", re.I)
+NOTHING = re.compile(r"(?:(?:nothing|none|n/a)\b.{0,30}|no(?: action| decision)?(?: needed)?\W*)$", re.I)
+ITEM = re.compile(r"(\s*)(?:[-*+]|\d+[.)])\s")
+LOCAL_LINK = re.compile(r"\[([^\]]+)\]\((?!https?://)[^)]*\)")
+
+
+def blocks(lines):
+    """Paragraphs and code fences of a message, each as its list of lines."""
+    found, fenced = [[]], False
+    for line in lines:
+        fence = line.lstrip().startswith("```")
+        if fenced or fence:
+            if fence and not fenced:
+                found.append([])
+            found[-1].append(line)
+            if fence and fenced:
+                found.append([])
+            fenced = fenced != fence
+        elif not line.strip():
+            found.append([])
+        else:
+            if MARK.match(line) and found[-1]:
+                found.append([])
+            found[-1].append(line)
+    return [block for block in found if block]
+
+
+def own_lines(block):
+    """The lines that belong to a marked line; in a list, the next item is another matter."""
+    item = ITEM.match(block[0])
+    for number, line in enumerate(block[1:], 1):
+        after = item and ITEM.match(line)
+        if after and len(after[1]) <= len(item[1]):
+            return block[:number]
+    return block
+
+
+def question_in(text):
+    """What a message asks under its "Needs user:" or "External blocker:" lines, or None."""
+    parts, rest = [], blocks(text.split("\n"))
+    while rest:
+        block = own_lines(rest.pop(0))
+        if not MARK.match(block[0]):
+            continue
+        asked = ["\n".join([MARK.sub("", block[0], count=1), *block[1:]]).strip()]
+        while rest and not MARK.match(rest[0][0]) and (
+                not asked[-1] or asked[-1].endswith(":") or ITEM.match(asked[-1]) and ITEM.match(rest[0][0])):
+            asked.append("\n".join(rest.pop(0)).strip())
+        whole = "\n".join(filter(None, asked))
+        if whole.count("**") % 2:
+            whole = "".join(whole.rsplit("**", 1))
+        if whole and not NOTHING.match(whole):
+            parts.append(whole)
+    return "\n\n".join(parts) or None
+
+
+def tidy(text):
+    text = LOCAL_LINK.sub(r"\1", text).strip()
+    return text if len(text) <= LONGEST else text[:LONGEST].rsplit(" ", 1)[0] + " … (the rest is in the chat)"
+
+
+def key_of(*parts):
+    return hashlib.sha256("\n".join(map(str, parts)).encode()).hexdigest()[:24]
+
+
+def request_ask(db, request):
+    """A question card or an approval that T3 itself shows in the chat."""
+    row = db.execute("select payload_json from orchestration_v2_projection_turn_items where node_id = ?"
+                     " and type in ('user_input_request', 'approval_request') order by ordinal desc limit 1", (request["node_id"],)).fetchone()
+    card = json.loads(row[0]) if row else {}
+    questions = card.get("questions") or []
+    options = [[option["label"] for option in question.get("options") or []] for question in questions]
+    if len(questions) == 1:
+        text, answers = questions[0]["question"], options[0]
+    elif questions:
+        text = "\n".join(f"{number}. {question['question']}" + (f" ({' / '.join(labels)})" if labels else "")
+                         for number, (question, labels) in enumerate(zip(questions, options), 1))
+        answers = []
+    else:
+        text, answers = f"May I do this?\n{card.get('prompt') or request['kind']}", ["Approve", "Decline"]
+    return {"key": key_of(request["runtime_request_id"]), "request": request["runtime_request_id"], "at": kg.moment(request["created_at"]), "question": text, "options": answers}
+
+
+def written_by_user(db, thread_id):
+    """The user's own newest message in a session: its id and time. Timers and /compact are not answers."""
+    for row in db.execute("select payload_json, updated_at from orchestration_v2_projection_turn_items where thread_id = ?"
+                          " and type = 'user_message' order by ordinal desc limit 200", (thread_id,)):
+        message = json.loads(row[0])
+        if (message.get("createdBy") == "user" and not str(message.get("messageId")).startswith(kg.TIMER)
+                and (message.get("text") or "").strip() != "/compact"):
+            return message.get("messageId"), kg.moment(row[1])
+    return None, None
+
+
+def look(db, thread_id):
+    """(busy, asks): whether an agent works there now, and what the session waits for."""
+    requests = db.execute("select * from orchestration_v2_projection_runtime_requests where thread_id = ? and status = 'pending'"
+                          " order by created_at", (thread_id,)).fetchall()
+    if requests:
+        return False, [request_ask(db, request) for request in requests]
+    for run in db.execute("select * from orchestration_v2_projection_runs where thread_id = ? order by ordinal desc limit 50", (thread_id,)):
+        if run["completed_at"] is None:
+            if run["status"] == "queued" and json.loads(run["payload_json"]).get("queueHeld"):
+                continue
+            return True, []
+        last = db.execute("select payload_json, updated_at from orchestration_v2_projection_turn_items where run_id = ?"
+                          " and type = 'assistant_message' order by ordinal desc limit 1", (run["run_id"],)).fetchone()
+        question = question_in(json.loads(last[0]).get("text") or "") if last and run["status"] == "completed" else None
+        if question:
+            message, wrote = written_by_user(db, thread_id)
+            at = kg.moment(last[1])
+            answered = wrote is not None and wrote > at
+            return False, [] if answered else [{"key": key_of(thread_id, message, question), "at": at, "question": question,
+                                                "options": [], "account": run["provider_instance_id"]}]
+        if kg.did_work(kg.item_types(db, run)) or kg.sent_by_user(db, run):
+            break
+    return False, []
+
+
+def seen(thread, at):
+    """T3 stores how far the user has read; the time they opened the chat is kept apart."""
+    opened = (thread.get("opens") or {}).get("openedAt")
+    read = kg.moment(thread.get("lastVisitedAt"))
+    return bool(read and read >= at or opened and opened / 1000 >= at.timestamp())
+
+
+def is_private(db, thread, account, folders):
+    """Whether the content belongs to the user's employer. When that cannot be read, it counts as private."""
+    try:
+        managed = json.loads(ACCOUNTS.read_text())["managed"] if ACCOUNTS.exists() else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+    if managed and managed in (account, thread.get("providerInstanceId")):
+        return True
+    project = db.execute("select workspace_root from projection_projects where project_id = ?", (thread.get("projectId"),)).fetchone()
+    if project is None:
+        return True
+    places = [Path(place) for place in (project[0], thread.get("worktreePath")) if place]
+    private = [Path(folder).expanduser() for folder in folders]
+    return any(folder == place or folder in place.parents for folder in private for place in places)
+
+
+def open_sessions(db, now):
+    rows = db.execute("select thread_id from orchestration_v2_projection_threads where deleted_at is null and archived_at is null"
+                      " and coalesce(json_extract(payload_json, '$.lineage.relationshipToParent'), '') != 'subagent'"
+                      " and coalesce(json_extract(payload_json, '$.settledOverride'), '') != 'settled'").fetchall()
+    return {row[0]: known for row in rows for known in [kg.listed(db, row[0], now)] if known}
+
+
+def survey(db, now, folders, environment):
+    """Every open session as (busy, asks), each ask complete enough to send."""
+    found = {}
+    for thread_id, (title, thread) in open_sessions(db, now).items():
+        try:
+            busy, asks = look(db, thread_id)
+            for ask in asks:
+                private = is_private(db, thread, ask.pop("account", None), folders)
+                ask.update(thread=thread_id, who=title, seen=seen(thread, ask["at"]), private=private,
+                           question="" if private else tidy(ask["question"]), options=[] if private else ask["options"],
+                           link=LINK.format(environment, quote(thread_id, safe="")))
+            found[thread_id] = busy, asks
+        except (ValueError, KeyError, TypeError) as error:
+            print(f"{thread_id}: unreadable: {error!r}", file=sys.stderr)
+            found[thread_id] = None, []
+    return found
+
+
+def message(ask):
+    return {name: ask[name] for name in ("key", "who", "question", "options", "link", "private")}
+
+
+def answered(db, known, key, found):
+    """Whether a question that was sent needs no answer any more."""
+    if known["thread"] not in found:
+        return True
+    if known.get("request"):
+        row = db.execute("select status from orchestration_v2_projection_runtime_requests where runtime_request_id = ?", (known["request"],)).fetchone()
+        return row is None or row[0] != "pending"
+    busy, asks = found[known["thread"]]
+    if busy is None or any(ask["key"] == key for ask in asks):
+        return False
+    wrote = written_by_user(db, known["thread"])[1]
+    return not busy or wrote is not None and wrote > kg.moment(known["at"])
+
+
+def run_pass(db, state, now, call, save, folders=(), environment="here"):
+    found, results, reachable = survey(db, now, folders, environment), [], True
+    for key, known in list(state["asks"].items()):
+        if known["status"] == "sent" and answered(db, known, key, found) and reachable:
+            reachable = call("done", {"key": key})
+            if reachable:
+                known.update(status="done", done_at=kg.stamp(now))
+                save(state)
+            results.append((known["who"], "done" if reachable else "done later", key))
+        elif known["status"] != "sent" and now - kg.moment(known["at"]) > FORGET:
+            del state["asks"][key]
+    for ask in sorted((ask for _, asks in found.values() for ask in asks), key=lambda ask: ask["at"]):
+        if ask["key"] in state["asks"]:
+            continue
+        if ask["seen"]:
+            action = "seen"
+        elif now - ask["at"] < FRESH:
+            action = "wait"
+        else:
+            reachable = reachable and call("send", message(ask))
+            action = "sent" if reachable else "later"
+        if action in ("sent", "seen"):
+            state["asks"][ask["key"]] = {"thread": ask["thread"], "who": ask["who"], "at": kg.stamp(ask["at"]), "status": action,
+                                         **({"request": ask["request"]} if ask.get("request") else {})}
+            save(state)
+        results.append((ask["who"], action, ask["key"]))
+    save(state)
+    return results
+
+
+def caller(command):
+    """Runs the sending command; it knows each key, so a call whose answer got lost can be repeated."""
+    def call(verb, content):
+        try:
+            done = subprocess.run([*command, verb], input=json.dumps(content, ensure_ascii=False), capture_output=True, text=True, timeout=45)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(f"{verb}: {type(error).__name__}", file=sys.stderr)
+            return False
+        if done.returncode:
+            print(f"{verb}: exit {done.returncode}: {done.stderr.strip()[-200:]}", file=sys.stderr)
+        return done.returncode == 0
+    return call
+
+
+def save_state(state):
+    fresh = STATE.with_suffix(".new")
+    fresh.write_text(json.dumps(state, indent=1, ensure_ascii=False))
+    fresh.replace(STATE)
+
+
+def load_state():
+    try:
+        state = json.loads(STATE.read_text())
+        state["asks"].items()
+        return state
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {"asks": {}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    now = datetime.now(timezone.utc)
+    config = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+    place = {"folders": config.get("private_folders", []), "environment": ENVIRONMENT.read_text().strip()}
+    if args.dry_run:
+        with kg.open_database() as db:
+            state = load_state()
+            shown = {ask["key"]: message(ask) for _, asks in survey(db, now, **place).values() for ask in asks}
+            for who, action, key in run_pass(db, state, now, lambda *_: True, lambda _: None, **place):
+                print(json.dumps({"action": action, "who": who, **shown.get(key, {"key": key})}, ensure_ascii=False))
+        return
+    if not PLIST.exists() or not config.get("command"):
+        sys.exit("Not turned on here; run install.sh")
+    with STATE.with_name("lock").open("w") as lock, kg.open_database() as db, STATE.with_name("log.jsonl").open("a") as log:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        for who, action, key in run_pass(db, load_state(), now, caller([os.path.expanduser(part) for part in config["command"]]), save_state, **place):
+            if action in ("sent", "done"):
+                log.write(json.dumps({"now": kg.stamp(now), "who": who, "action": action, "key": key}, ensure_ascii=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()

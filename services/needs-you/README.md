@@ -1,0 +1,38 @@
+# Needs you
+
+Sends the user one message when a T3 session on this Mac waits for a decision, and marks it when it is answered. A plain Python script, started by launchd every two minutes; no agent and no model.
+
+`install.sh` turns it on for one Mac, `install.sh --remove` turns it off. `needs_you.py --dry-run` prints every open question and what a pass would do now; it sends and stores nothing.
+
+## What counts as a question
+
+- A question card or an approval that T3 shows in the chat and that is still open.
+- A finished run whose last message has a line that starts with `Needs user:` or `External blocker:`, also in bold or in a list. When that line ends with a colon, the list or code after it belongs to the question.
+
+Only in sessions that the user has not settled, archived or snoozed. Workers and side chats never count, and neither do finished work, errors and status.
+
+## When it is sent
+
+- Two minutes after the question, once, and not at all when the user has read it in T3 or opened the chat since.
+- The same words again, without an answer in between, are the same question. After an answer they are a new one.
+- When the other computer cannot be reached, the question waits and is sent once later, unless it was answered or read by then.
+
+A sent question is marked as answered when the user writes in the chat, answers the card, or puts the session away, and when the agent finished more work without asking again. A small remark on a background notice changes nothing.
+
+**Company sessions:** for the managed account in `~/.config/agent-usage/accounts.json`, and for projects under the folders in `private_folders`, only the name of the session and the link leave this Mac. When this cannot be read, the session counts as private. The stored state never holds the text of a question.
+
+## Setup
+
+`shared/needs-you.local.json` (not in git):
+
+```json
+{"command": ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "other-mac", "python3 path/to/send_command.py"], "private_folders": ["~/work"]}
+```
+
+The command gets one more argument, `send` or `done`, and JSON on its input: `{key, who, question, options, link, private}` or `{key}`. Exit code 0 means that it took the message. It must know a `key` again, because a call whose answer got lost is repeated.
+
+## Files
+
+`~/.local/state/needs-you/`: `state.json` (which question was sent, by key), `log.jsonl` (every message, without its text), `errors.log`.
+
+Check: `python3 tests/test_needs_you.py`, on made-up data.
