@@ -3,6 +3,7 @@
 
 needs_you.py             one pass; launchd starts it every two minutes
 needs_you.py --dry-run   prints every open question with its state, and what a pass would do now; sends and stores nothing
+needs_you.py --phone     prints the message with the lists for the phone (phone.py); sends and stores nothing
 """
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -20,6 +21,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "services/keep-going"), str(ROOT / "shared/hooks")]
 import keep_going as kg
+import phone
 from question_line import question_in
 
 HOME = Path.home()
@@ -286,6 +288,15 @@ def run_pass(db, state, now, call, save, folders=(), environment="here", tell=la
     return results
 
 
+def phone_lists(db, state, now, call, save, config, place):
+    """The lists for the phone, where the settings ask for them."""
+    if not config.get("phone"):
+        return None
+    asks = sorted((ask for asks in survey(db, now, **place).values() for ask in asks or []), key=lambda ask: ask["at"])
+    sessions = phone.running_sessions(db, open_sessions(db, now), is_private, place["folders"])
+    return phone.show(state, now, call, save, sessions, asks, place["environment"], config.get("no_pictures_from", ()))
+
+
 def caller(command):
     """Runs the sending command: True when taken, None when refused for good, False to try again. It knows each key, so repeating is safe."""
     def call(verb, content):
@@ -338,10 +349,18 @@ def load_state():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--phone", action="store_true")
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
     config = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     place = {"folders": config.get("private_folders", []), "environment": ENVIRONMENT.read_text().strip()}
+    if args.phone:
+        def print_message(_, content):
+            content["files"] = [f"{file['name']}, {len(file['data']) * 3 // 4096} KB" for file in content["files"]]
+            print(json.dumps(content, ensure_ascii=False, indent=1))
+        with kg.open_database() as db:
+            phone_lists(db, {}, now, print_message, lambda _: None, {**config, "phone": True}, place)
+        return
     if args.dry_run:
         with kg.open_database() as db:
             state = load_state()
@@ -359,9 +378,12 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        for who, action, key in run_pass(db, load_state(), now, caller([os.path.expanduser(part) for part in config["command"]]), save_state,
-                                         tell=kg.send, probe=lambda: reaches(config.get("reach")),
-                                         online=lambda: kg.answers(kg.HOSTS["claudeAgent"]), **place):
+        state, call = load_state(), caller([os.path.expanduser(part) for part in config["command"]])
+        results = run_pass(db, state, now, call, save_state, tell=kg.send, probe=lambda: reaches(config.get("reach")),
+                           online=lambda: kg.answers(kg.HOSTS["claudeAgent"]), **place)
+        if "away" not in state:
+            results.append(("lists", phone_lists(db, state, now, call, save_state, config, place) or "wait", "phone"))
+        for who, action, key in results:
             if action not in ("seen", "wait") and "later" not in action:
                 log.write(json.dumps({"now": kg.stamp(now), "who": who, "action": action, "key": key}, ensure_ascii=False) + "\n")
 

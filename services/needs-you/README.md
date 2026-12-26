@@ -36,6 +36,15 @@ In the first pass after 12:00, at the latest at 14:59:
 
 **Company sessions:** for the managed account in `~/.config/agent-usage/accounts.json`, and for projects under the folders in `private_folders`, only the name of the session and the link leave this Mac. When this cannot be read, the session counts as private. The stored state never holds the text of a question.
 
+## The lists on the phone
+
+T3's phone app cannot show the custom home page, so the same lists stand in one Discord message (`phone.py`): working now, done today and yesterday, only the user can do, open questions, and what nobody works on. It is edited in place in the pass after something changed, and never pings. `needs_you.py --phone` prints it without sending.
+
+- What was asked for comes from the Receptionist's list (`~/.local/state/receptionist/board.json`); a Mac without that file sends nothing. Who works now comes from the sessions on this Mac; for sessions elsewhere the list is believed.
+- At most eight lines a list, shorter until all of it fits into one message. Of a company session only the name. File paths shrink to the file's name, and only `https` links to public hosts stay.
+- The pictures of the newest four finished requests, as small JPEGs, never of a company session or of a session named in `no_pictures_from`.
+- Finished work without `checked` says "not checked yet"; a list older than two hours while sessions run says so.
+
 ## When the pings themselves stop
 
 When the sending command does not get through for ten minutes, the Receptionist hears it once, with the time since when, and once more when it works again, with the number of questions that waited. Without a Receptionist it goes to the harness session. A single failure, a message that was refused, a Mac that just woke up and a Mac without internet raise no alarm.
@@ -47,15 +56,17 @@ A pass that has something to send learns it from that call. Any other pass opens
 `shared/needs-you.local.json` (not in git):
 
 ```json
-{"command": ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "other-mac", "python3 path/to/send_command.py"], "reach": "other-mac:22", "private_folders": ["~/work"]}
+{"command": ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "other-mac", "python3 path/to/send_command.py"], "reach": "other-mac:22", "private_folders": ["~/work"], "phone": true, "no_pictures_from": ["Photo guy"]}
 ```
+
+`phone` turns the message with the lists on.
 
 `reach` is the computer that sends; leave it out when the command runs on this Mac.
 
-The command gets one more argument and JSON on its input: `send` with `{key, who, question, options, link, private}`, `done` with `{key}` and perhaps `text`, `reopen` with `{key}`, and `digest` with `{day, from, items}`, where `from` is the T3 environment and each item also has `since`. Exit code 0 means that it took the message, and 2 together with a line of JSON with `"ok": false` that it never will. After anything else, also a 2 without that line, the next pass tries again. It must know a `key` again, because a call whose answer got lost is repeated.
+The command gets one more argument and JSON on its input: `send` with `{key, who, question, options, link, private}`, `done` with `{key}` and perhaps `text`, `reopen` with `{key}`, and `digest` with `{day, from, items}`, where `from` is the T3 environment and each item also has `since`. `board` gets `{embeds, files}` for the lists on the phone, with each file as base64: the command keeps one message, posts it silently the first time and edits it from then on. Exit code 0 means that it took the message, and 2 together with a line of JSON with `"ok": false` that it never will. After anything else, also a 2 without that line, the next pass tries again. It must know a `key` again, because a call whose answer got lost is repeated.
 
 ## Files
 
 `~/.local/state/needs-you/`: `state.json` (which question was sent, by key), `log.jsonl` (every message, without its text), `errors.log`.
 
-Check: `python3 tests/test_needs_you.py`, on made-up data.
+Checks: `python3 tests/test_needs_you.py` and `python3 tests/test_phone.py`, on made-up data.

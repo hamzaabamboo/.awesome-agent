@@ -412,8 +412,8 @@ class Recall(unittest.TestCase):
         path = Path(self.env["RECALL_HOME"]) / ".local/state/receptionist/board.json"
         path.parent.mkdir(parents=True)
         self.addCleanup(shutil.rmtree, path.parent)
-        path.write_text('{"updated": "2026-12-27T00:50:05+09:00", "items": []}')
-        self.assertEqual(self.ask("/board")[1]["items"], [])
+        path.write_text('{"updated": "2026-12-27T00:50:05+09:00", "items": [{"asked": "Shop", "link": null, "due": ""}]}')
+        self.assertEqual(self.ask("/board")[1]["items"], [{"asked": "Shop", "due": ""}])
         self.assertEqual(self.ask("/board", authorization=None)[0].status, 401)
 
     def test_the_packaged_app_sends_no_origin_and_still_may_read(self):

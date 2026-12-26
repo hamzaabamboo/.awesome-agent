@@ -130,6 +130,12 @@ def has_key(headers):
     return bool(key) and hmac.compare_digest(headers.get("authorization", "").encode(), f"Bearer {key}".encode())
 
 
+def board():
+    """The list as the page expects it: a field without a value is left out."""
+    value = json.loads(BOARD.read_text())
+    return {**value, "items": [{name: part for name, part in item.items() if part is not None} for item in value["items"]]}
+
+
 def answer(method, target, headers):
     """(status, JSON value or None) for one web request."""
     if headers.get("host") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}") or headers.get("origin", APP) not in ORIGINS:
@@ -140,7 +146,7 @@ def answer(method, target, headers):
         return 401, None
     url = urlsplit(target)
     if url.path == "/board" and method == "GET":
-        return (200, json.loads(BOARD.read_text())) if BOARD.exists() else (404, None)
+        return (200, board()) if BOARD.exists() else (404, None)
     kind = {"/recall": "recall", "/code": "find_code"}.get(url.path)
     if kind is None:
         return 404, None
