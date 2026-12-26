@@ -1,6 +1,6 @@
 # Needs you
 
-Sends the user one message when a T3 session on this Mac waits for a decision, and marks it when it is answered. A plain Python script, started by launchd every two minutes; no agent and no model.
+Sends the user one message when a T3 session on this Mac waits for a decision, marks it when it is answered, and lists at noon what is still open. A plain Python script, started by launchd every two minutes; no agent and no model.
 
 `install.sh` turns it on for one Mac, `install.sh --remove` turns it off. `needs_you.py --dry-run` prints every open question and what a pass would do now; it sends and stores nothing.
 
@@ -15,9 +15,24 @@ Only in sessions that the user has not settled, archived or snoozed. Workers and
 
 - Two minutes after the question, once, and not at all when the user has read it in T3 or opened the chat since.
 - The same words again, without an answer in between, are the same question. After an answer they are a new one.
+- Also while the session works on something else, for example because another agent wrote to it.
 - When the other computer cannot be reached, the question waits and is sent once later, unless it was answered or read by then.
 
-A sent question is marked as answered when the user writes in the chat, answers the card, or puts the session away, and when the agent finished more work without asking again. A small remark on a background notice changes nothing.
+## When it is closed
+
+Only by the user or by the session itself:
+
+- The user writes in the chat, answers the card, or settles or archives the session. Snoozing changes nothing.
+- The session ends a later reply with a newer `Needs user:` line, which replaces the question, or with `Needs user: nothing`, which takes it back.
+
+Messages from other agents, timers, `/compact` and later work without such a line close nothing. A question that was marked as answered by mistake is opened again in the same message, without a second ping.
+
+## Once a day
+
+In the first pass after 12:00, at the latest at 14:59:
+
+- One message to the user with every open question, oldest first, also those they have read; none when nothing is open. Both Macs share that one message.
+- One message to the Receptionist, or to the harness session on a Mac without one, with the sessions where a message has waited more than 45 minutes behind a running turn. The user does not get that.
 
 **Company sessions:** for the managed account in `~/.config/agent-usage/accounts.json`, and for projects under the folders in `private_folders`, only the name of the session and the link leave this Mac. When this cannot be read, the session counts as private. The stored state never holds the text of a question.
 
@@ -29,7 +44,7 @@ A sent question is marked as answered when the user writes in the chat, answers 
 {"command": ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "other-mac", "python3 path/to/send_command.py"], "private_folders": ["~/work"]}
 ```
 
-The command gets one more argument, `send` or `done`, and JSON on its input: `{key, who, question, options, link, private}` or `{key}`. Exit code 0 means that it took the message, 2 that it never will, and anything else that the next pass tries again. It must know a `key` again, because a call whose answer got lost is repeated.
+The command gets one more argument and JSON on its input: `send` with `{key, who, question, options, link, private}`, `done` with `{key}` and perhaps `text`, `reopen` with `{key}`, and `digest` with `{day, from, items}`, where `from` is the T3 environment and each item also has `since`. Exit code 0 means that it took the message, 2 that it never will, and anything else that the next pass tries again. It must know a `key` again, because a call whose answer got lost is repeated.
 
 ## Files
 

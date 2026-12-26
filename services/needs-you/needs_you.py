@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pings the user once for every question an open T3 session has for them, and marks the ping when it is answered.
+"""Pings the user once for every question an open T3 session has for them, and lists what is still open once a day.
 
 needs_you.py             one pass; launchd starts it every two minutes
 needs_you.py --dry-run   prints every open question and what a pass would do now; sends and stores nothing
@@ -29,7 +29,10 @@ PLIST = HOME / "Library/LaunchAgents/com.awesome-agent.needs-you.plist"
 LINK = "https://app.t3.codes/threads/{}/{}"
 FRESH = timedelta(minutes=2)
 FORGET = timedelta(days=30)
+STUCK = timedelta(minutes=45)
+NOON = range(12, 15)
 LONGEST = 1500
+FROM = "[Automatic message from the harness (services/needs-you), not from the user.]\n\n"
 REFUSED = 2
 MARK = re.compile(r"^[\s>#*_+-]*(?:\d+[.)]\s*)?[*_]*(?:needs user|external blocker)\b[*_]*\s*(?:[:,.–—-]|$)[*_\s]*", re.I)
 NOTHING = re.compile(r"(?:(?:nothing|none|n/a)\b.{0,30}|no(?: action| decision)?(?: needed)?\W*)$", re.I)
@@ -69,12 +72,13 @@ def own_lines(block):
 
 
 def question_in(text):
-    """What a message asks under its "Needs user:" or "External blocker:" lines, or None."""
-    parts, rest = [], blocks(text.split("\n"))
+    """What a message asks under its "Needs user:" or "External blocker:" lines, "" when they take it back, None without such a line."""
+    parts, marked, rest = [], False, blocks(text.split("\n"))
     while rest:
         block = own_lines(rest.pop(0))
         if not MARK.match(block[0]):
             continue
+        marked = True
         asked = ["\n".join([MARK.sub("", block[0], count=1), *block[1:]]).strip()]
         while rest and not MARK.match(rest[0][0]) and (
                 not asked[-1] or asked[-1].endswith(":") or ITEM.match(asked[-1]) and ITEM.match(rest[0][0])):
@@ -84,7 +88,7 @@ def question_in(text):
             whole = "".join(whole.rsplit("**", 1))
         if whole and not NOTHING.match(whole):
             parts.append(whole)
-    return "\n\n".join(parts) or None
+    return "\n\n".join(parts) if marked else None
 
 
 def tidy(text):
@@ -111,43 +115,43 @@ def request_ask(db, request):
         answers = []
     else:
         text, answers = f"May I do this?\n{card.get('prompt') or request['kind']}", ["Approve", "Decline"]
-    return {"key": key_of(request["runtime_request_id"]), "request": request["runtime_request_id"], "at": kg.moment(request["created_at"]), "question": text, "options": answers}
+    return {"key": key_of(request["runtime_request_id"]), "at": kg.moment(request["created_at"]), "question": text, "options": answers}
 
 
 def written_by_user(db, thread_id):
-    """The user's own newest message in a session: its id and time. Timers and /compact are not answers."""
+    """The user's own newest message in a session: its id and time. Agents, timers and /compact are not the user."""
     for row in db.execute("select payload_json, updated_at from orchestration_v2_projection_turn_items where thread_id = ?"
-                          " and type = 'user_message' order by ordinal desc limit 200", (thread_id,)):
+                          " and type = 'user_message' and case when json_valid(payload_json) then json_extract(payload_json, '$.createdBy') end = 'user' order by ordinal desc limit 50", (thread_id,)):
         message = json.loads(row[0])
-        if (message.get("createdBy") == "user" and not str(message.get("messageId")).startswith(kg.TIMER)
-                and (message.get("text") or "").strip() != "/compact"):
+        if not str(message.get("messageId")).startswith(kg.TIMER) and (message.get("text") or "").strip() != "/compact":
             return message.get("messageId"), kg.moment(row[1])
     return None, None
 
 
-def look(db, thread_id):
-    """(busy, asks): whether an agent works there now, and what the session waits for."""
-    requests = db.execute("select * from orchestration_v2_projection_runtime_requests where thread_id = ? and status = 'pending'"
-                          " order by created_at", (thread_id,)).fetchall()
-    if requests:
-        return False, [request_ask(db, request) for request in requests]
-    for run in db.execute("select * from orchestration_v2_projection_runs where thread_id = ? order by ordinal desc limit 50", (thread_id,)):
-        if run["completed_at"] is None:
-            if run["status"] == "queued" and json.loads(run["payload_json"]).get("queueHeld"):
-                continue
-            return True, []
+def standing_question(db, thread_id):
+    """The newest question since the user last wrote. Only they or a newer line of the session itself end it, never another agent's message."""
+    message, wrote = written_by_user(db, thread_id)
+    for run in db.execute("select * from orchestration_v2_projection_runs where thread_id = ? and status = 'completed'"
+                          " order by ordinal desc limit 200", (thread_id,)):
         last = db.execute("select payload_json, updated_at from orchestration_v2_projection_turn_items where run_id = ?"
                           " and type = 'assistant_message' order by ordinal desc limit 1", (run["run_id"],)).fetchone()
-        question = question_in(json.loads(last[0]).get("text") or "") if last and run["status"] == "completed" else None
-        if question:
-            message, wrote = written_by_user(db, thread_id)
-            at = kg.moment(last[1])
-            answered = wrote is not None and wrote > at
-            return False, [] if answered else [{"key": key_of(thread_id, message, question), "at": at, "question": question,
-                                                "options": [], "account": run["provider_instance_id"]}]
-        if kg.did_work(kg.item_types(db, run)) or kg.sent_by_user(db, run):
+        if last is None:
+            continue
+        at = kg.moment(last[1])
+        if wrote and at < wrote:
             break
-    return False, []
+        question = question_in(json.loads(last[0]).get("text") or "")
+        if question is not None:
+            return [{"key": key_of(thread_id, message, question), "at": at, "question": question, "options": [],
+                     "account": run["provider_instance_id"]}] if question else []
+    return []
+
+
+def look(db, thread_id):
+    """Everything a session waits for: open cards and approvals, and the question in its last words to the user."""
+    cards = db.execute("select * from orchestration_v2_projection_runtime_requests where thread_id = ? and status = 'pending'"
+                       " order by created_at", (thread_id,)).fetchall()
+    return [request_ask(db, card) for card in cards] + standing_question(db, thread_id)
 
 
 def seen(thread, at):
@@ -181,20 +185,20 @@ def open_sessions(db, now):
 
 
 def survey(db, now, folders, environment):
-    """Every open session as (busy, asks), each ask complete enough to send."""
+    """What every open session asks, complete enough to send; None for a session that cannot be read."""
     found = {}
     for thread_id, (title, thread) in open_sessions(db, now).items():
         try:
-            busy, asks = look(db, thread_id)
+            asks = look(db, thread_id)
             for ask in asks:
-                private = is_private(db, thread, ask.pop("account", None), folders)
+                private = is_private(db, thread, ask.get("account"), folders)
                 ask.update(thread=thread_id, who=title, seen=seen(thread, ask["at"]), private=private,
                            question="" if private else tidy(ask["question"]), options=[] if private else ask["options"],
                            link=LINK.format(environment, quote(thread_id, safe="")))
-            found[thread_id] = busy, asks
+            found[thread_id] = asks
         except (ValueError, KeyError, TypeError) as error:
             print(f"{thread_id}: unreadable: {error!r}", file=sys.stderr)
-            found[thread_id] = None, []
+            found[thread_id] = None
     return found
 
 
@@ -202,32 +206,77 @@ def message(ask):
     return {name: ask[name] for name in ("key", "who", "question", "options", "link", "private")}
 
 
-def answered(db, known, key, found):
-    """Whether a question that was sent needs no answer any more."""
-    if known["thread"] not in found:
-        return True
-    if known.get("request"):
-        row = db.execute("select status from orchestration_v2_projection_runtime_requests where runtime_request_id = ?", (known["request"],)).fetchone()
-        return row is None or row[0] != "pending"
-    busy, asks = found[known["thread"]]
-    if busy is None or any(ask["key"] == key for ask in asks):
-        return False
+def ending(db, known, now, found):
+    """How a sent question that is no longer asked ended: content for "done", or None while that cannot be told."""
+    if known["thread"] in found:
+        if found[known["thread"]] is None:
+            return None
+    elif kg.listed(db, known["thread"], now + timedelta(days=36500)):
+        return None
     wrote = written_by_user(db, known["thread"])[1]
-    return not busy or wrote is not None and wrote > kg.moment(known["at"])
+    replied = known.get("card") or wrote and wrote > kg.moment(known["at"])
+    return {} if replied else {"text": f"~~**{known['who']}**~~ · no longer open"}
 
 
-def run_pass(db, state, now, call, save, folders=(), environment="here"):
+def stuck_messages(db, now, environment):
+    """One line per open session with messages that have waited too long behind its running turn."""
+    lines = []
+    for thread_id, title in db.execute("select distinct r.thread_id, t.title from orchestration_v2_projection_runs r"
+                                       " join orchestration_v2_projection_threads t on t.thread_id = r.thread_id"
+                                       " where r.status = 'running' order by t.title").fetchall():
+        waiting = [kg.moment(row[0]) for row in db.execute("select requested_at from orchestration_v2_projection_runs where thread_id = ?"
+                                                           " and status = 'queued' and coalesce(json_extract(payload_json, '$.queueHeld'), 0) = 0"
+                                                           " order by requested_at", (thread_id,)) if now - kg.moment(row[0]) > STUCK]
+        if waiting and kg.listed(db, thread_id, now):
+            count = "1 message" if len(waiting) == 1 else f"{len(waiting)} messages"
+            lines.append(f"- [{title}](t3-thread://v2/{environment}/{thread_id}): {count}, the oldest since {waiting[0].astimezone():%H:%M}")
+    return lines
+
+
+def daily(db, state, now, call, tell, save, asks, environment):
+    """At noon, one list of open questions for the user, and one of stuck messages for the session that hands out work."""
+    local, results = now.astimezone(), []
+    today = f"{local:%Y-%m-%d}"
+    if local.hour not in NOON:
+        return results
+    if state.get("listed") != today:
+        items = [{**{name: ask[name] for name in ("who", "question", "options", "link", "private")}, "since": kg.stamp(ask["at"])} for ask in asks]
+        taken = call("digest", {"day": today, "from": environment, "items": items})
+        if taken is not False:
+            state["listed"] = today
+            save(state)
+        results.append((f"{len(items)} open", "list later" if taken is False else "list", today))
+    if state.get("queues") != today:
+        lines = stuck_messages(db, now, environment)
+        target = lines and kg.messenger(db, state, [], now)
+        if not lines or target and tell(target, f"{FROM}These messages have waited more than 45 minutes behind a running turn. "
+                                        "See to it that each one is read; pass nothing on to the user.\n" + "\n".join(lines)) is not False:
+            state["queues"] = today
+            save(state)
+            results += [(f"{len(lines)} sessions", "queues", today)] * bool(lines)
+    return results
+
+
+def run_pass(db, state, now, call, save, folders=(), environment="here", tell=lambda *_: True):
     found, results, reachable = survey(db, now, folders, environment), [], True
+    asks = sorted((ask for asks in found.values() for ask in asks or []), key=lambda ask: ask["at"])
+    current = {ask["key"] for ask in asks}
     for key, known in list(state["asks"].items()):
-        if known["status"] == "sent" and answered(db, known, key, found) and reachable:
-            reachable = call("done", {"key": key}) is not False
-            if reachable:
-                known.update(status="done", done_at=kg.stamp(now))
-                save(state)
-            results.append((known["who"], "done" if reachable else "done later", key))
-        elif known["status"] != "sent" and now - kg.moment(known["at"]) > FORGET:
+        verb, content = None, {}
+        if known["status"] == "sent" and key not in current:
+            content = ending(db, known, now, found)
+            verb = "done" if content is not None else None
+        elif known["status"] == "done" and key in current:
+            verb = "reopen"
+        elif known["status"] != "sent" and key not in current and now - kg.moment(known["at"]) > FORGET:
             del state["asks"][key]
-    for ask in sorted((ask for _, asks in found.values() for ask in asks), key=lambda ask: ask["at"]):
+        if verb and reachable:
+            reachable = call(verb, {"key": key, **content}) is not False
+            if reachable:
+                known["status"] = "done" if verb == "done" else "sent"
+                save(state)
+            results.append((known["who"], verb if reachable else f"{verb} later", key))
+    for ask in asks:
         if ask["key"] in state["asks"]:
             continue
         if ask["seen"]:
@@ -240,9 +289,11 @@ def run_pass(db, state, now, call, save, folders=(), environment="here"):
             action = {True: "sent", None: "refused", False: "later"}[taken]
         if action in ("sent", "seen", "refused"):
             state["asks"][ask["key"]] = {"thread": ask["thread"], "who": ask["who"], "at": kg.stamp(ask["at"]), "status": action,
-                                         **({"request": ask["request"]} if ask.get("request") else {})}
+                                         **({"card": True} if "account" not in ask else {})}
             save(state)
         results.append((ask["who"], action, ask["key"]))
+    if reachable:
+        results += daily(db, state, now, call, tell, save, asks, environment)
     save(state)
     return results
 
@@ -285,10 +336,10 @@ def main():
     place = {"folders": config.get("private_folders", []), "environment": ENVIRONMENT.read_text().strip()}
     if args.dry_run:
         with kg.open_database() as db:
-            state = load_state()
-            shown = {ask["key"]: message(ask) for _, asks in survey(db, now, **place).values() for ask in asks}
-            for who, action, key in run_pass(db, state, now, lambda *_: True, lambda _: None, **place):
+            shown = {ask["key"]: message(ask) for asks in survey(db, now, **place).values() for ask in asks or []}
+            for who, action, key in run_pass(db, load_state(), now, lambda *_: True, lambda _: None, **place):
                 print(json.dumps({"action": action, "who": who, **shown.get(key, {"key": key})}, ensure_ascii=False))
+            print("\n".join(["Messages waiting behind a running turn:", *(stuck_messages(db, now, place["environment"]) or ["none"])]))
         return
     if not PLIST.exists() or not config.get("command"):
         sys.exit("Not turned on here; run install.sh")
@@ -297,8 +348,9 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        for who, action, key in run_pass(db, load_state(), now, caller([os.path.expanduser(part) for part in config["command"]]), save_state, **place):
-            if action in ("sent", "done", "refused"):
+        for who, action, key in run_pass(db, load_state(), now, caller([os.path.expanduser(part) for part in config["command"]]), save_state,
+                                         tell=kg.send, **place):
+            if action not in ("seen", "wait") and "later" not in action:
                 log.write(json.dumps({"now": kg.stamp(now), "who": who, "action": action, "key": key}, ensure_ascii=False) + "\n")
 
 

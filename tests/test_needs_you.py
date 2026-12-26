@@ -1,7 +1,9 @@
 import json
+import os
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -11,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/needs-you
 import needs_you as ny
 
 kg = ny.kg
+os.environ["TZ"] = "Asia/Tokyo"
+time.tzset()
 NOON = datetime(2026, 12, 23, 12, 0, tzinfo=timezone(timedelta(hours=9)))
 ASK = "All done.\n\nNeeds user: pick the red or the blue logo."
 SCHEMA = """
@@ -46,9 +50,12 @@ class Questions(unittest.TestCase):
         self.check("Needs user: red or blue?\nExternal blocker: the key is missing.", "red or blue?\n\nthe key is missing.")
 
     def test_no_question(self):
-        for text in ("Done.", "The form needs user names.", "Needs user accounts first.", "Needs user: none.", "Needs user: nothing right now",
-                     "```\nNeeds user: example\n```", "The line `Needs user:` is missing."):
+        for text in ("Done.", "The form needs user names.", "Needs user accounts first.", "```\nNeeds user: example\n```", "The line `Needs user:` is missing."):
             self.check(text, None)
+
+    def test_a_session_can_take_its_question_back(self):
+        for text in ("Needs user: none.", "Needs user: nothing right now", "**Needs user:** nothing, Ham answered elsewhere"):
+            self.check(text, "")
 
     def test_local_links_and_long_texts(self):
         self.assertEqual(ny.tidy("Hear [this](/Users/x/a.mp3) or [that](https://x.jp/b)."), "Hear this or [that](https://x.jp/b).")
@@ -61,7 +68,7 @@ class NeedsYou(unittest.TestCase):
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.db.execute("insert into projection_projects values ('shop', '/home/me/code/shop'), ('firm', '/home/me/firm/app')")
-        self.state, self.calls, self.online, self.refused = {"asks": {}}, [], True, set()
+        self.state, self.calls, self.told, self.online, self.refused = {"asks": {}, "listed": self.day(), "queues": self.day()}, [], [], True, set()
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.accounts = Path(folder.name) / "accounts.json"
@@ -69,6 +76,9 @@ class NeedsYou(unittest.TestCase):
         patch = mock.patch.object(ny, "ACCOUNTS", self.accounts)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def day(self, minutes=0):
+        return f"{after(minutes).astimezone():%Y-%m-%d}"
 
     def session(self, title, **payload):
         body = {"providerInstanceId": "own", "projectId": "shop", **payload}
@@ -78,12 +88,12 @@ class NeedsYou(unittest.TestCase):
         row = self.db.execute("select payload_json from orchestration_v2_projection_threads where title = ?", (title,)).fetchone()
         self.db.execute("update orchestration_v2_projection_threads set payload_json = ? where title = ?", (json.dumps({**json.loads(row[0]), **payload}), title))
 
-    def run_(self, title, end, text=None, by="user", said="hi", status="completed", work=True, account="own"):
+    def run_(self, title, end, text=None, by="user", said="hi", status="completed", work=True, account="own", message=None):
         ordinal = self.db.execute("select count(*) from orchestration_v2_projection_runs").fetchone()[0]
         run, start = f"r{ordinal}", kg.stamp(after((end or 0) - 1))
         ended = None if end is None else kg.stamp(after(end))
         self.db.execute("insert into orchestration_v2_projection_runs values (?, ?, ?, ?, ?, ?, ?, '{}')", (run, "t:" + title, ordinal, account, status, start, ended))
-        items = [("user_message", {"createdBy": by, "messageId": f"m{ordinal}", "text": said}, start)] * bool(by)
+        items = [("user_message", {"createdBy": by, "messageId": message or f"m{ordinal}", "text": said}, start)] * bool(by)
         items += [("command_execution", {}, start)] * work + [("assistant_message", {"text": text}, ended)] * bool(text)
         for number, (kind, content, when) in enumerate(items):
             self.db.execute("insert into orchestration_v2_projection_turn_items values (?, ?, null, ?, ?, 'completed', ?, ?)",
@@ -98,8 +108,9 @@ class NeedsYou(unittest.TestCase):
         def call(verb, content):
             if self.online:
                 self.calls.append((verb, content))
-            return None if self.online and content["key"] in self.refused else self.online
-        return [(who, action) for who, action, _ in ny.run_pass(self.db, self.state, after(minutes), call, lambda _: None, ["/home/me/firm"], "env")]
+            return None if self.online and content.get("key") in self.refused else self.online
+        return [(who, action) for who, action, _ in ny.run_pass(self.db, self.state, after(minutes), call, lambda _: None, ["/home/me/firm"], "env",
+                                                                lambda *report: self.told.append(report) or True)]
 
     def sent(self):
         return [content for verb, content in self.calls if verb == "send"]
@@ -127,27 +138,64 @@ class NeedsYou(unittest.TestCase):
         self.assertEqual([verb for verb, _ in self.calls], ["send", "done", "send"])
         self.assertEqual(self.calls[0][1]["key"], self.calls[1][1]["key"])
 
-    def test_agents_and_notices_neither_answer_nor_repeat_it(self):
+    def test_another_agent_before_the_first_ping_does_not_swallow_it(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.run_("Shop guy", 1.2, "No, the page belongs elsewhere.", by="agent", said="A question from another guy")
+        self.assertEqual(self.pass_(1.5), [("Shop guy", "wait")])
+        self.assertEqual(self.pass_(3), [("Shop guy", "sent")])
+        self.assertEqual(self.sent()[0]["question"], "pick the red or the blue logo.")
+
+    def test_only_the_user_or_the_session_itself_closes_a_question(self):
         self.session("Shop guy")
         self.run_("Shop guy", 0, ASK)
         self.pass_(3)
         self.run_("Shop guy", 4, "Noted.", by=None, work=False)
-        self.assertEqual(self.pass_(5), [])
+        self.run_("Shop guy", 5, "Did more work.", by="agent")
+        self.run_("Shop guy", 6, "The nightly job is done.", by="user", said="Run the nightly job.", message="scheduled-task-message:x")
+        self.run_("Shop guy", 7, None, by="user", said="/compact", work=False)
+        self.assertEqual(self.pass_(8), [])
         self.run_("Shop guy", None, by="agent", status="running")
-        self.assertEqual(self.pass_(6), [])
-        self.db.execute("update orchestration_v2_projection_runs set status = 'cancelled', completed_at = ? where status = 'running'", (kg.stamp(after(7)),))
-        self.db.execute("delete from orchestration_v2_projection_turn_items where run_id = 'r2'")
-        self.run_("Shop guy", 8, ASK, by="agent")
-        self.assertEqual(self.pass_(12), [])
+        self.assertEqual(self.pass_(9), [])
+        self.assertEqual(len(self.calls), 1)
 
-    def test_a_question_that_is_dropped_or_put_away_is_marked(self):
+    def test_a_question_is_sent_while_agents_keep_the_session_busy(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.run_("Shop guy", None, by="agent", status="running")
+        self.assertEqual(self.pass_(3), [("Shop guy", "sent")])
+
+    def test_the_session_replaces_or_takes_back_its_question(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.pass_(3)
+        self.run_("Shop guy", 5, "Needs user: may I print it?", by="agent")
+        self.assertEqual(self.pass_(8), [("Shop guy", "done"), ("Shop guy", "sent")])
+        self.run_("Shop guy", 10, "Needs user: nothing, it was answered elsewhere.", by="agent")
+        self.assertEqual(self.pass_(11), [("Shop guy", "done")])
+        self.assertEqual([content["text"] for verb, content in self.calls if verb == "done"], ["~~**Shop guy**~~ · no longer open"] * 2)
+
+    def test_a_question_closed_by_mistake_is_opened_again_without_a_ping(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.pass_(3)
+        [known] = self.state["asks"].values()
+        known["status"] = "done"
+        self.online = False
+        self.assertEqual(self.pass_(5), [("Shop guy", "reopen later")])
+        self.online = True
+        self.assertEqual(self.pass_(7), [("Shop guy", "reopen")])
+        self.assertEqual(self.pass_(9), [])
+        self.assertEqual([verb for verb, _ in self.calls], ["send", "reopen"])
+
+    def test_putting_a_session_away_closes_it_and_snoozing_does_not(self):
         for title in ("Shop guy", "Game guy"):
             self.session(title)
             self.run_(title, 0, ASK)
         self.pass_(3)
-        self.run_("Shop guy", 5, "Solved it myself.", by="agent")
+        self.change("Shop guy", snoozedUntil=kg.stamp(after(900)))
         self.change("Game guy", settledOverride="settled")
-        self.assertEqual(sorted(self.pass_(8)), [("Game guy", "done"), ("Shop guy", "done")])
+        self.assertEqual(self.pass_(8), [("Game guy", "done")])
 
     def test_what_the_user_has_read_is_left_alone(self):
         self.session("Shop guy", lastVisitedAt=kg.stamp(after(0.1)))
@@ -163,9 +211,10 @@ class NeedsYou(unittest.TestCase):
             self.session(title, **payload)
             self.run_(title, 0, ASK)
         self.db.execute("update orchestration_v2_projection_threads set archived_at = 'x' where title = 'archived'")
-        self.session("busy")
-        self.run_("busy", 0, ASK)
-        self.run_("busy", None, by="agent", status="running")
+        self.session("answered")
+        self.run_("answered", 0, ASK)
+        self.run_("answered", None, by="user", said="the red one", status="running")
+        self.db.execute("update orchestration_v2_projection_turn_items set updated_at = ? where payload_json like '%the red one%'", (kg.stamp(after(1)),))
         self.session("failed")
         self.run_("failed", 0, ASK, status="failed")
         self.assertEqual(self.pass_(5), [])
@@ -230,13 +279,54 @@ class NeedsYou(unittest.TestCase):
         self.session("Game guy")
         self.run_("Shop guy", 0, ASK)
         self.run_("Game guy", 1, ASK)
-        self.refused = {key for _, _, key in ny.run_pass(self.db, {"asks": {}}, after(2), lambda *_: True, lambda _: None, [], "env")[:1]}
+        self.refused = {key for _, _, key in ny.run_pass(self.db, {"asks": {}, "listed": self.day(), "queues": self.day()}, after(2), lambda *_: True, lambda _: None, [], "env")[:1]}
         self.assertEqual(self.pass_(5), [("Shop guy", "refused"), ("Game guy", "sent")])
         self.assertEqual(self.pass_(7), [])
         self.refused = set(self.state["asks"])
         self.change("Game guy", settledOverride="settled")
         self.assertEqual(self.pass_(9), [("Game guy", "done")])
         self.assertEqual(self.pass_(11), [])
+
+    def test_one_list_a_day_at_noon_with_everything_open(self):
+        self.state.update(listed="", queues="")
+        self.session("Shop guy", lastVisitedAt=kg.stamp(after(5)))
+        self.session("Firm guy", projectId="firm")
+        self.run_("Firm guy", -300, ASK)
+        self.assertEqual(self.pass_(-90), [("Firm guy", "sent")])
+        self.run_("Shop guy", 0, ASK)
+        self.online = False
+        self.assertIn(("2 open", "list later"), self.pass_(3))
+        self.online = True
+        self.assertIn(("2 open", "list"), self.pass_(5))
+        self.assertEqual(self.pass_(60), [])
+        [digest] = [content for verb, content in self.calls if verb == "digest"]
+        self.assertEqual((digest["day"], digest["from"]), (self.day(), "env"))
+        self.assertEqual([(item["who"], item["question"]) for item in digest["items"]], [("Firm guy", ""), ("Shop guy", "pick the red or the blue logo.")])
+        self.assertEqual(digest["items"][1]["since"], kg.stamp(after(0)))
+
+    def test_no_list_outside_noon(self):
+        self.state.update(listed="", queues="")
+        self.session("Shop guy")
+        self.run_("Shop guy", 200, ASK)
+        self.assertEqual(self.pass_(-10), [("Shop guy", "wait")])
+        self.assertEqual(self.pass_(210), [("Shop guy", "sent")])
+
+    def test_messages_stuck_behind_a_running_turn_go_to_the_receptionist(self):
+        self.state.update(listed=self.day(), queues="")
+        for title in ("Receptionist", "Shop guy", "Game guy", "Farm guy"):
+            self.session(title)
+        for title in ("Shop guy", "Game guy"):
+            self.run_(title, None, status="running", by="agent")
+        for title, minute in (("Shop guy", -60), ("Shop guy", -50), ("Game guy", -20), ("Farm guy", -90)):
+            self.run_(title, None, status="queued", by="agent")
+            self.db.execute("update orchestration_v2_projection_runs set requested_at = ? where run_id = (select max(run_id) from orchestration_v2_projection_runs)", (kg.stamp(after(minute)),))
+        self.assertEqual(self.pass_(1), [("1 sessions", "queues")])
+        self.assertEqual(self.pass_(3), [])
+        [(target, text)] = self.told
+        self.assertEqual(target, "t:Receptionist")
+        self.assertIn("[Shop guy](t3-thread://v2/env/t:Shop guy): 2 messages, the oldest since " + f"{after(-60).astimezone():%H:%M}", text)
+        self.assertNotIn("Game guy", text)
+        self.assertEqual(self.calls, [])
 
     def test_exit_codes_of_the_sending_command(self):
         for code, taken in ((0, True), (1, False), (2, None), (255, False)):
