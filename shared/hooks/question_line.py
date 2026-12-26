@@ -15,6 +15,8 @@ ELSEWHERE = re.compile(
     r"\b(?:above|below)\b(?!\s*:|\s+(?:the|an?|your|my|it|\d))"
     r"|\b(?:my|the|this|that) (?:last|previous|latest|earlier) (?:report|message|answer|reply|list|note)\b"
     r"|\b(?:sent|said|asked|listed|gave|described|reported|showed|shown)\b[^.\n]{0,20}\bearlier\b"
+    r"|\b(?:the|this|that) (?:table|list|picture|screenshot|chart|diagram|preview) (?:shows?|says?|lists?|has|contains?)\b"
+    r"|\b(?:in|from) (?:the|this|that) (?:table|screenshot|chart|diagram)\b"
     r"|\b(?:these|those) (?:two|three|four|five|six|\d+)\b(?! \w)|\bwith (?:this|that|the) result\b|\bthe (?:ones|numbers)\b|\bas (?:listed|described|explained)\b", re.I)
 OTHER_SESSION = re.compile(r"\b(?:to|tell|answer|in|for|with) (?:the )?\[?(?:[Rr]eceptionist|[A-Z][\w-]*(?: \w+)? guy)\b")
 CODE = re.compile(r"[\"“`]\s*(?:[A-Z]?\d+|[A-Z])\s+(?:yes|no|go|ok)\s*[\"”`]", re.I)

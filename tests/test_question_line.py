@@ -42,6 +42,8 @@ class Unclear(unittest.TestCase):
                          "install the file on the phone yourself with the steps above.",
                          "bring your progress over in each browser you used, with the steps I sent earlier.",
                          "reply `all yes` to put everything live, or just the ones you want.",
+                         'reply "install on the phone" to get exactly what the table shows.',
+                         "may I use the colours from the chart for the new shop page?",
                          "reply `publish` for these three, and `ship it` for the new camera page."):
             self.assertIn("elsewhere", unclear(question) or "", question)
 
@@ -66,6 +68,7 @@ class Unclear(unittest.TestCase):
         for question in ("keep the login with a password for the web server, or remove it? I recommend removing it, because it is attacked all day.",
                          "two answers for the site:\n1. Put the new sign-in page live? It stops new sign-ins for 4 minutes.\n2. Take the old job off the About page?",
                          "which layout for the project list? A puts the filters above it, B puts it beside the desk. I recommend B.",
+                         "which table should the shop page show first, the prices or the opening hours? I recommend the prices.",
                          "measure the hat: A (around the edge) and B (over the top), both in mm, as on the first sheet.",
                          "open Settings > Hooks in Codex on this Mac and trust the new hooks; without that the check does not run there.",
                          "plug a drive with at least 75 GB free into this Mac, so that the old photos can move to it.",
