@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 from urllib.parse import quote
@@ -30,6 +31,7 @@ LINK = "https://app.t3.codes/threads/{}/{}"
 FRESH = timedelta(minutes=2)
 FORGET = timedelta(days=30)
 STUCK = timedelta(minutes=45)
+AWAY = timedelta(minutes=10)
 NOON = range(12, 15)
 LONGEST = 1500
 FROM = "[Automatic message from the harness (services/needs-you), not from the user.]\n\n"
@@ -257,8 +259,49 @@ def daily(db, state, now, call, tell, save, asks, environment):
     return results
 
 
-def run_pass(db, state, now, call, save, folders=(), environment="here", tell=lambda *_: True):
-    found, results, reachable = survey(db, now, folders, environment), [], True
+def watch(db, state, now, reached, late, tell, online, save):
+    """Tells the session that hands out work when no ping has got through for ten minutes, and once more when they do again."""
+    away, clock = state.get("away"), lambda time: f"{time.astimezone():%a %H:%M}"
+    if reached and not away:
+        return []
+    if reached:
+        waited = "1 question" if len(away["waited"]) == 1 else f"{len(away['waited'])} questions"
+        text = (f"{FROM}The pings for the user get through again since {clock(now)}. They had stopped at {clock(kg.moment(away['since']))}; "
+                f"{waited} had to wait and went out now, unless answered meanwhile. Nothing to do.")
+        target = away.get("told") and kg.messenger(db, state, [], now)
+        if away.get("told") and (not target or tell(target, text) is False):
+            return [("pings", "back later", away["since"])]
+        del state["away"]
+        save(state)
+        return [("pings", "back", away["since"])] if away.get("told") else []
+    if not away or not away.get("told") and now - kg.moment(away["checked"]) > kg.PASS_GAP:
+        away = state["away"] = {"since": kg.stamp(now), "waited": []}
+    away.update(checked=kg.stamp(now), waited=sorted({*away["waited"], *late}))
+    if away.get("told") or now - kg.moment(away["since"]) < AWAY or not online():
+        return []
+    target = kg.messenger(db, state, [], now)
+    text = (f"{FROM}No ping for the user has got through since {clock(kg.moment(away['since']))}: the computer that sends them cannot be reached, "
+            f"or its sending command fails. The alarm for this Mac runs there too, so nobody hears when this Mac stops. "
+            f"Open questions waiting to be sent: {len(away['waited'])}. Find out why and get it running again; the user is needed only for what "
+            "nobody else can do, such as switching that computer on.")
+    if not target or tell(target, text) is False:
+        return [("pings", "away later", away["since"])]
+    away["told"] = True
+    save(state)
+    return [("pings", "away", away["since"])]
+
+
+def run_pass(db, state, now, call, save, folders=(), environment="here", tell=lambda *_: True, probe=lambda: True, online=lambda: True):
+    found, results, line = survey(db, now, folders, environment), [], {}
+
+    def attempt(verb, content):
+        """After the first call that did not get through, the rest of a pass waits."""
+        if line.get("open") is False:
+            return False
+        taken = call(verb, content)
+        line["open"] = taken is not False
+        return taken
+
     asks = sorted((ask for asks in found.values() for ask in asks or []), key=lambda ask: ask["at"])
     current = {ask["key"] for ask in asks}
     for key, known in list(state["asks"].items()):
@@ -270,12 +313,12 @@ def run_pass(db, state, now, call, save, folders=(), environment="here", tell=la
             verb = "reopen"
         elif known["status"] != "sent" and key not in current and now - kg.moment(known["at"]) > FORGET:
             del state["asks"][key]
-        if verb and reachable:
-            reachable = call(verb, {"key": key, **content}) is not False
-            if reachable:
+        if verb:
+            taken = attempt(verb, {"key": key, **content}) is not False
+            if taken:
                 known["status"] = "done" if verb == "done" else "sent"
                 save(state)
-            results.append((known["who"], verb if reachable else f"{verb} later", key))
+            results.append((known["who"], verb if taken else f"{verb} later", key))
     for ask in asks:
         if ask["key"] in state["asks"]:
             continue
@@ -284,16 +327,15 @@ def run_pass(db, state, now, call, save, folders=(), environment="here", tell=la
         elif now - ask["at"] < FRESH:
             action = "wait"
         else:
-            taken = reachable and call("send", message(ask))
-            reachable = taken is not False
-            action = {True: "sent", None: "refused", False: "later"}[taken]
+            action = {True: "sent", None: "refused", False: "later"}[attempt("send", message(ask))]
         if action in ("sent", "seen", "refused"):
             state["asks"][ask["key"]] = {"thread": ask["thread"], "who": ask["who"], "at": kg.stamp(ask["at"]), "status": action,
                                          **({"card": True} if "account" not in ask else {})}
             save(state)
         results.append((ask["who"], action, ask["key"]))
-    if reachable:
-        results += daily(db, state, now, call, tell, save, asks, environment)
+    late = [key for _, action, key in results if action == "later"]
+    results += daily(db, state, now, attempt, tell, save, asks, environment)
+    results += watch(db, state, now, line["open"] if "open" in line else probe(), late, tell, online, save)
     save(state)
     return results
 
@@ -308,8 +350,28 @@ def caller(command):
             return False
         if done.returncode:
             print(f"{verb}: exit {done.returncode}: {done.stderr.strip()[-200:]}", file=sys.stderr)
-        return {0: True, REFUSED: None}.get(done.returncode, False)
+        return True if done.returncode == 0 else None if done.returncode == REFUSED and explained(done.stdout) else False
     return call
+
+
+def explained(output):
+    """Whether the sending command itself refused; a missing or broken script ends with the same code, but without its line of JSON."""
+    try:
+        return json.loads(output)["ok"] is False
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def reaches(address):
+    """One plain connection to the computer that sends, given as "host:port". Without an address the command runs on this Mac."""
+    if not address:
+        return True
+    host, _, port = address.rpartition(":")
+    try:
+        socket.create_connection((host, int(port)), timeout=8).close()
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def save_state(state):
@@ -349,7 +411,8 @@ def main():
         except BlockingIOError:
             return
         for who, action, key in run_pass(db, load_state(), now, caller([os.path.expanduser(part) for part in config["command"]]), save_state,
-                                         tell=kg.send, **place):
+                                         tell=kg.send, probe=lambda: reaches(config.get("reach")),
+                                         online=lambda: kg.answers(kg.HOSTS["claudeAgent"]), **place):
             if action not in ("seen", "wait") and "later" not in action:
                 log.write(json.dumps({"now": kg.stamp(now), "who": who, "action": action, "key": key}, ensure_ascii=False) + "\n")
 

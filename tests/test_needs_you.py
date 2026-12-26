@@ -1,5 +1,6 @@
 import json
 import os
+import socket
 import sqlite3
 import sys
 import tempfile
@@ -68,6 +69,8 @@ class NeedsYou(unittest.TestCase):
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.db.execute("insert into projection_projects values ('shop', '/home/me/code/shop'), ('firm', '/home/me/firm/app')")
+        self.up = self.internet = self.t3 = True
+        self.probes = 0
         self.state, self.calls, self.told, self.online, self.refused = {"asks": {}, "listed": self.day(), "queues": self.day()}, [], [], True, set()
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -110,7 +113,16 @@ class NeedsYou(unittest.TestCase):
                 self.calls.append((verb, content))
             return None if self.online and content.get("key") in self.refused else self.online
         return [(who, action) for who, action, _ in ny.run_pass(self.db, self.state, after(minutes), call, lambda _: None, ["/home/me/firm"], "env",
-                                                                lambda *report: self.told.append(report) or True)]
+                                                                self.tell, self.probe, lambda: self.internet)]
+
+    def tell(self, *report):
+        if self.t3:
+            self.told.append(report)
+        return self.t3
+
+    def probe(self):
+        self.probes += 1
+        return self.up
 
     def sent(self):
         return [content for verb, content in self.calls if verb == "send"]
@@ -328,10 +340,108 @@ class NeedsYou(unittest.TestCase):
         self.assertNotIn("Game guy", text)
         self.assertEqual(self.calls, [])
 
+    def reports(self):
+        return [text.split("]\n\n")[1] for _, text in self.told]
+
+    def test_the_receptionist_hears_once_when_the_sender_is_gone_and_once_when_it_is_back(self):
+        self.session("Receptionist")
+        self.up = False
+        for minute in (0, 2, 4, 6, 8):
+            self.assertEqual(self.pass_(minute), [])
+        self.assertEqual(self.pass_(10), [("pings", "away")])
+        for minute in range(12, 60, 2):
+            self.assertEqual(self.pass_(minute), [])
+        self.up = True
+        self.assertEqual(self.pass_(60), [("pings", "back")])
+        self.assertEqual(self.pass_(62), [])
+        away, back = self.reports()
+        self.assertIn("since Wed 12:00", away)
+        self.assertIn("waiting to be sent: 0", away)
+        self.assertIn("again since Wed 13:00. They had stopped at Wed 12:00; 0 questions", back)
+        self.assertEqual({target for target, _ in self.told}, {"t:Receptionist"})
+        self.assertNotIn("away", self.state)
+
+    def test_a_short_gap_says_nothing_and_a_new_one_counts_from_its_start(self):
+        self.session("Receptionist")
+        for minute, up in ((0, False), (2, False), (8, False), (9, True), (11, False), (13, False), (15, False), (17, False), (19, False)):
+            self.up = up
+            self.assertEqual(self.pass_(minute), [])
+        self.assertEqual(self.pass_(21), [("pings", "away")])
+
+    def test_questions_that_waited_are_counted_and_a_pass_with_a_call_needs_no_extra_check(self):
+        self.session("Receptionist")
+        self.session("Shop guy")
+        self.session("Game guy")
+        self.run_("Shop guy", -5, ASK)
+        self.online = self.up = False
+        for minute in range(0, 10, 2):
+            self.assertEqual(self.pass_(minute), [("Shop guy", "later")])
+        self.assertEqual(self.pass_(10), [("Shop guy", "later"), ("pings", "away")])
+        self.run_("Game guy", 10, ASK)
+        self.pass_(14)
+        self.assertEqual(self.probes, 0)
+        self.online = self.up = True
+        self.assertEqual(self.pass_(16), [("Shop guy", "sent"), ("Game guy", "sent"), ("pings", "back")])
+        self.assertIn("waiting to be sent: 1", self.reports()[0])
+        self.assertIn("2 questions had to wait", self.reports()[1])
+
+    def test_a_refused_message_is_not_an_outage(self):
+        self.session("Receptionist")
+        self.session("Shop guy")
+        self.run_("Shop guy", -5, ASK)
+        with mock.patch.object(self, "refused", mock.MagicMock(__contains__=lambda *_: True)):
+            for minute in range(0, 14, 2):
+                self.pass_(minute)
+        self.assertEqual(self.told, [])
+
+    def test_a_mac_that_slept_or_is_offline_itself_raises_no_alarm(self):
+        self.session("Receptionist")
+        self.up = False
+        self.pass_(0)
+        self.assertEqual(self.pass_(200), [])
+        self.internet = False
+        for minute in range(202, 230, 2):
+            self.assertEqual(self.pass_(minute), [])
+        self.internet = True
+        self.assertEqual(self.pass_(230), [("pings", "away")])
+
+    def test_a_report_that_t3_did_not_take_is_sent_later(self):
+        self.session("Receptionist")
+        self.up = self.t3 = False
+        for minute in range(0, 10, 2):
+            self.pass_(minute)
+        self.assertEqual(self.pass_(10), [("pings", "away later")])
+        self.t3 = True
+        self.assertEqual(self.pass_(12), [("pings", "away")])
+        self.up, self.t3 = True, False
+        self.assertEqual(self.pass_(14), [("pings", "back later")])
+        self.t3 = True
+        self.assertEqual(self.pass_(16), [("pings", "back")])
+        self.assertEqual(len(self.told), 2)
+
+    def test_the_queue_list_comes_also_when_the_sender_is_gone(self):
+        self.state.update(listed="", queues="")
+        self.session("Receptionist")
+        self.session("Shop guy")
+        self.run_("Shop guy", None, status="running", by="agent")
+        self.run_("Shop guy", -59, status="queued", by="agent")
+        self.db.execute("update orchestration_v2_projection_runs set completed_at = null where status = 'queued'")
+        self.online = self.up = False
+        self.assertEqual(self.pass_(1), [("0 open", "list later"), ("1 sessions", "queues")])
+
+    def test_checking_an_address(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+            self.assertTrue(ny.reaches(f"127.0.0.1:{port}"))
+        self.assertFalse(ny.reaches(f"127.0.0.1:{port}"))
+        self.assertFalse(ny.reaches("no port"))
+        self.assertTrue(ny.reaches(None))
+
     def test_exit_codes_of_the_sending_command(self):
-        for code, taken in ((0, True), (1, False), (2, None), (255, False)):
+        refusal = """echo '{"ok": false, "status": "invalid_input"}';"""
+        for says, code, taken in (("", 0, True), ("", 1, False), (refusal, 2, None), ("", 2, False), ("echo usage;", 2, False), ("", 255, False)):
             with mock.patch("sys.stderr"):
-                self.assertIs(ny.caller(["/bin/sh", "-c", f"cat > /dev/null; exit {code}"])("send", {"key": "k"}), taken)
+                self.assertIs(ny.caller(["/bin/sh", "-c", f"cat > /dev/null; {says} exit {code}"])("send", {"key": "k"}), taken)
         with mock.patch("sys.stderr"):
             self.assertIs(ny.caller(["/no/such/command"])("send", {}), False)
 
