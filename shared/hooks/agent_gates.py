@@ -22,6 +22,7 @@ from pathlib import Path
 
 import coding_time
 import memory_notes
+import model_rule
 from skill_requests import EXPANDED, missing_reports, named_skills, skill_context, skill_file, unreported_message
 
 HOME = Path.home()
@@ -228,6 +229,8 @@ def current_route(*, maintenance=False):
 
 def on_pretool(payload, state):
     path = payload.get("transcript_path")
+    if refused := model_rule.refusal(payload):
+        return emit(refused)
     if not isinstance(path, str) or not os.path.isfile(path):
         return
     reminded = state.get("reminded", [])
@@ -238,8 +241,7 @@ def on_pretool(payload, state):
     state["reminded"] = [key for key, _ in steers]
     pending.reverse()
     names = list(dict.fromkeys(name for _, text in pending for name in named_skills(text)))
-    if names:
-        retain_skills(state, names)
+    retain_skills(state, names)
     if str(payload.get("tool_name") or "").endswith(DIRECT_REPLY):
         if names:
             emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": skill_context(names)}})

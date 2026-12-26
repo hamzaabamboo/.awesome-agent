@@ -31,9 +31,9 @@ AGY_TOKENS = ("jetski-standalone-oauth-token", "antigravity-oauth-token")
 COLAB_LEDGER = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "colab-gpu", "scripts", "colab_ledger.py")
 JST = timezone(timedelta(hours=9))
 TIERS = {
-    "claude": ("claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"),
-    "codex": ("gpt-6.3-astra", "gpt-6.1-sol", "gpt-6.1-terra"),
-    "antigravity": ("gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"),
+    "claude": ("claude-opus-5-6", "claude-sonnet-5-6"),
+    "codex": ("gpt-6.1-sol", "gpt-6.1-terra"),
+    "antigravity": ("gemini-4-neon", "gemini-4-hydrogen"),
 }
 PACE_SLACK = 10.0
 HARD_STOP = 90.0
@@ -351,8 +351,7 @@ def spendable(state):
 def drain_route(verdicts, order, accounts, managed, *, maintenance=False):
     for account in sorted(accounts, key=lambda a: a != order["account"]):
         if verdicts[account] != "STOP" and not (maintenance and account == managed):
-            flagship, mid, _ = (target(account, model, "high") for model in TIERS["claude"])
-            return {"flagship": flagship, "main": mid, "side": mid, "small": mid}
+            return dict.fromkeys(("flagship", "main", "side", "small"), target(account, TIERS["claude"][0], "high"))
     return None
 
 
@@ -365,8 +364,8 @@ def route(verdicts, overshoots, managed, *, maintenance=False):
         account = min(others, key=lambda a: (rank[verdicts[a]], overshoots[a])) if others else "antigravity"
     family = "claude" if account in (managed, PERSONAL) else account
     effort = "high" if overshoots.get(account, 0.0) < 0 else "medium"
-    flagship, mid, low = (target(account, model, effort) for model in TIERS[family])
-    return {"flagship": flagship, "main": mid, "side": low, "small": low}
+    top, low = (target(account, model, effort) for model in TIERS[family])
+    return {"flagship": top, "main": top, "side": low, "small": low}
 
 
 def save(path, data):
