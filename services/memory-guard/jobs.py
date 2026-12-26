@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 HOME = os.path.expanduser("~")
 SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh"}
 TOOLS = {"node", "bun", "bunx", "deno", "npm", "pnpm", "yarn", "uv", "ffmpeg", "ffprobe", "esbuild", "tsc", "tsgo", "jest", "vitest", "java",
-         "gradle", "cargo", "rustc", "go", "clang", "swiftc", "swift-frontend", "xcodebuild", "ruby", "php", "blender"}
+         "gradle", "git", "rg", "jq", "magick", "cargo", "rustc", "go", "clang", "swiftc", "swift-frontend", "xcodebuild", "ruby", "php", "blender"}
 DATABASES = {"postgres", "mysqld", "mariadbd", "redis-server", "mongod"}
 AGENTS = {"claude", "codex", "agy", "hermes", "opencode", "gemini"}
 SESSION_HOLDERS = {"tmux", "screen", "sshd", "login"}

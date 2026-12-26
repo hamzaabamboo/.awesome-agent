@@ -98,6 +98,10 @@ class Jobs(unittest.TestCase):
         self.assertEqual([[member.pid for member in job.members] for job in result], [[31]])
         self.assertLess(result[0].weight, 1)
 
+    def test_a_tool_that_t3_starts_itself_counts(self):
+        result = found(T3, process(30, 10, "git", 74, "/opt/homebrew/bin/git", ("git", "add", "-A")))
+        self.assertEqual([(job.label, job.size) for job in result], [("git", 74)])
+
     def test_an_install_goes_after_a_test_run_of_similar_size(self):
         result = found(T3, CLAUDE, process(30, 20, "bun", 3, args=("bun", "install")), process(31, 20, "node", 2, args=("node", "a/run.test.mjs")))
         self.assertEqual([job.label for job in result], ["node run.test.mjs", "bun"])
