@@ -29,7 +29,7 @@ A sent question is marked as answered when the user writes in the chat, answers 
 {"command": ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "other-mac", "python3 path/to/send_command.py"], "private_folders": ["~/work"]}
 ```
 
-The command gets one more argument, `send` or `done`, and JSON on its input: `{key, who, question, options, link, private}` or `{key}`. Exit code 0 means that it took the message. It must know a `key` again, because a call whose answer got lost is repeated.
+The command gets one more argument, `send` or `done`, and JSON on its input: `{key, who, question, options, link, private}` or `{key}`. Exit code 0 means that it took the message, 2 that it never will, and anything else that the next pass tries again. It must know a `key` again, because a call whose answer got lost is repeated.
 
 ## Files
 

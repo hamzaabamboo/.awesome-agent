@@ -30,6 +30,7 @@ LINK = "https://app.t3.codes/threads/{}/{}"
 FRESH = timedelta(minutes=2)
 FORGET = timedelta(days=30)
 LONGEST = 1500
+REFUSED = 2
 MARK = re.compile(r"^[\s>#*_+-]*(?:\d+[.)]\s*)?[*_]*(?:needs user|external blocker)\b[*_]*\s*(?:[:,.–—-]|$)[*_\s]*", re.I)
 NOTHING = re.compile(r"(?:(?:nothing|none|n/a)\b.{0,30}|no(?: action| decision)?(?: needed)?\W*)$", re.I)
 ITEM = re.compile(r"(\s*)(?:[-*+]|\d+[.)])\s")
@@ -219,7 +220,7 @@ def run_pass(db, state, now, call, save, folders=(), environment="here"):
     found, results, reachable = survey(db, now, folders, environment), [], True
     for key, known in list(state["asks"].items()):
         if known["status"] == "sent" and answered(db, known, key, found) and reachable:
-            reachable = call("done", {"key": key})
+            reachable = call("done", {"key": key}) is not False
             if reachable:
                 known.update(status="done", done_at=kg.stamp(now))
                 save(state)
@@ -234,9 +235,10 @@ def run_pass(db, state, now, call, save, folders=(), environment="here"):
         elif now - ask["at"] < FRESH:
             action = "wait"
         else:
-            reachable = reachable and call("send", message(ask))
-            action = "sent" if reachable else "later"
-        if action in ("sent", "seen"):
+            taken = reachable and call("send", message(ask))
+            reachable = taken is not False
+            action = {True: "sent", None: "refused", False: "later"}[taken]
+        if action in ("sent", "seen", "refused"):
             state["asks"][ask["key"]] = {"thread": ask["thread"], "who": ask["who"], "at": kg.stamp(ask["at"]), "status": action,
                                          **({"request": ask["request"]} if ask.get("request") else {})}
             save(state)
@@ -246,7 +248,7 @@ def run_pass(db, state, now, call, save, folders=(), environment="here"):
 
 
 def caller(command):
-    """Runs the sending command; it knows each key, so a call whose answer got lost can be repeated."""
+    """Runs the sending command: True when taken, None when refused for good, False to try again. It knows each key, so repeating is safe."""
     def call(verb, content):
         try:
             done = subprocess.run([*command, verb], input=json.dumps(content, ensure_ascii=False), capture_output=True, text=True, timeout=45)
@@ -255,7 +257,7 @@ def caller(command):
             return False
         if done.returncode:
             print(f"{verb}: exit {done.returncode}: {done.stderr.strip()[-200:]}", file=sys.stderr)
-        return done.returncode == 0
+        return {0: True, REFUSED: None}.get(done.returncode, False)
     return call
 
 
@@ -296,7 +298,7 @@ def main():
         except BlockingIOError:
             return
         for who, action, key in run_pass(db, load_state(), now, caller([os.path.expanduser(part) for part in config["command"]]), save_state, **place):
-            if action in ("sent", "done"):
+            if action in ("sent", "done", "refused"):
                 log.write(json.dumps({"now": kg.stamp(now), "who": who, "action": action, "key": key}, ensure_ascii=False) + "\n")
 
 

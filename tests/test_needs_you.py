@@ -61,7 +61,7 @@ class NeedsYou(unittest.TestCase):
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.db.execute("insert into projection_projects values ('shop', '/home/me/code/shop'), ('firm', '/home/me/firm/app')")
-        self.state, self.calls, self.online = {"asks": {}}, [], True
+        self.state, self.calls, self.online, self.refused = {"asks": {}}, [], True, set()
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.accounts = Path(folder.name) / "accounts.json"
@@ -98,7 +98,7 @@ class NeedsYou(unittest.TestCase):
         def call(verb, content):
             if self.online:
                 self.calls.append((verb, content))
-            return self.online
+            return None if self.online and content["key"] in self.refused else self.online
         return [(who, action) for who, action, _ in ny.run_pass(self.db, self.state, after(minutes), call, lambda _: None, ["/home/me/firm"], "env")]
 
     def sent(self):
@@ -224,6 +224,26 @@ class NeedsYou(unittest.TestCase):
         self.assertEqual(self.pass_(94), [("Shop guy", "done")])
         self.assertEqual(self.pass_(96), [])
         self.assertEqual([verb for verb, _ in self.calls], ["send", "done"])
+
+    def test_a_refused_message_is_not_repeated_and_stops_nobody(self):
+        self.session("Shop guy")
+        self.session("Game guy")
+        self.run_("Shop guy", 0, ASK)
+        self.run_("Game guy", 1, ASK)
+        self.refused = {key for _, _, key in ny.run_pass(self.db, {"asks": {}}, after(2), lambda *_: True, lambda _: None, [], "env")[:1]}
+        self.assertEqual(self.pass_(5), [("Shop guy", "refused"), ("Game guy", "sent")])
+        self.assertEqual(self.pass_(7), [])
+        self.refused = set(self.state["asks"])
+        self.change("Game guy", settledOverride="settled")
+        self.assertEqual(self.pass_(9), [("Game guy", "done")])
+        self.assertEqual(self.pass_(11), [])
+
+    def test_exit_codes_of_the_sending_command(self):
+        for code, taken in ((0, True), (1, False), (2, None), (255, False)):
+            with mock.patch("sys.stderr"):
+                self.assertIs(ny.caller(["/bin/sh", "-c", f"cat > /dev/null; exit {code}"])("send", {"key": "k"}), taken)
+        with mock.patch("sys.stderr"):
+            self.assertIs(ny.caller(["/no/such/command"])("send", {}), False)
 
     def test_one_broken_session_does_not_stop_the_others(self):
         self.session("Shop guy")
