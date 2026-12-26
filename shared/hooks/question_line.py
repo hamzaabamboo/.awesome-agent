@@ -25,6 +25,27 @@ MEANING = re.compile(r"(?:^|[\s(*“\"])(?:[A-D]|\d)[*_]*(?:[:=·]|\s[–—·=]
 WORD = re.compile(r"[^\W\d_]{2,}")
 FEWEST_WORDS = 6
 
+WANTS_A_YES = re.compile(
+    r"\b(?:may|can|shall|should) (?:i|we)\b|\b(?:ok|okay|fine) (?:to|if|that)\b|\b(?:yes|approve|approval|go-ahead)\b"
+    r"|\b(?:reply|say|answer|write)\s+(?:with\s+)?[*\"“`]|\?", re.I)
+OUTWARD = re.compile(
+    r"\b(?:publish|push|ship|merge|deploy|release|submit|upload|replace|delete|remove|install|send(?! (?:me|us)\b)|post (?:it|this|them|the))\b"
+    r"|\bput\b[^\n]{0,80}\blive\b|\bgo(?:es)? live\b", re.I)
+BY_NUMBER = re.compile(r"\bby (?:the )?numbers?\b|\ball yes\b|\byes to (?:all|both|each|everything|these)\b", re.I)
+PICTURE = re.compile(r"!\[[^\]]*\]\([^)\s]+[^)]*\)|<(?:img|video)\b", re.I)
+FENCED = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", re.S | re.M)
+QUOTE = re.compile(r"(?:^[ \t]*>[^\n]*\n?)+", re.M)
+EXACT_TEXT_WORDS = 8
+LABEL = r"(?:^|[|>*.:;(–—-])[ \t*_]*(?:{})\b"
+BEFORE = re.compile(LABEL.format(r"today|currently|at the moment|(?:now|before)(?=\s*[:|*])|live (?:site |version )?(?:now|today)"), re.I | re.M)
+AFTER = re.compile(LABEL.format(r"after(?=\s*[:|*])|afterwards|after (?:the|your|a) yes|with (?:the|a|your|this) (?:fix|change|yes)"), re.I | re.M)
+
+NOT_SHOWN = (
+    "Your question asks for a yes to publish, send, replace or delete something, but this message does not show what the user would "
+    "approve: put it right here, as an embedded picture or video, as the exact text in a quote or code block, or for each thing by "
+    "name what is there today and what is there after the yes; a link or a path does not count."
+)
+
 REWRITE = (
     "The user gets your `Needs user:` line alone, on Discord and on the home page, without the rest of your message, and could not "
     "answer it: it {why}. Rewrite the line so that somebody who has read nothing else can answer: what it is about and why now, "
@@ -107,6 +128,19 @@ def unclear(question):
     return " and ".join(reasons) or None
 
 
+def shows_it(message):
+    """Whether a message holds the thing itself: a picture, the exact text, or what is there today and after."""
+    texts = [found[1] for found in FENCED.finditer(message)] + QUOTE.findall(message)
+    return bool(PICTURE.search(message) or any(len(WORD.findall(text)) >= EXACT_TEXT_WORDS for text in texts)
+                or BEFORE.search(message) and AFTER.search(message))
+
+
+def wants_a_yes_unseen(message, question):
+    """Whether a question asks to let something out or take it away that the message only names."""
+    asked = WANTS_A_YES.search(question) and OUTWARD.search(question)
+    return bool((asked or BY_NUMBER.search(question)) and not shows_it(message))
+
+
 def question_faults(state, message):
     """What to send an agent back for at the end of a turn. `state` keeps its open question until the user writes."""
     if not isinstance(message, str) or len(message.strip()) < 2:
@@ -116,4 +150,5 @@ def question_faults(state, message):
         return [LEFT_OPEN.format(question=before[:300])]
     state["open_question"] = question
     why = question and unclear(question)
-    return [REWRITE.format(why=why)] if why else []
+    unseen = question and question != before and wants_a_yes_unseen(message, question)
+    return [REWRITE.format(why=why)] * bool(why) + [NOT_SHOWN] * bool(unseen)

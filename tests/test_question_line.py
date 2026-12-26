@@ -74,7 +74,7 @@ class Unclear(unittest.TestCase):
 
 
 class Faults(unittest.TestCase):
-    CLEAR = "Built.\n\nNeeds user: put the new shop page live? I recommend yes; every check passes."
+    CLEAR = "Built.\n\n![The new shop page](/work/shop.png)\n\nNeeds user: put the new shop page live? I recommend yes; every check passes."
 
     def test_only_a_message_with_an_unclear_question_is_sent_back(self):
         self.assertIn("Rewrite the line", question_faults({}, "Built.\n\nNeeds user: which one, 1, 2 or 3?")[0])
@@ -88,6 +88,40 @@ class Faults(unittest.TestCase):
         self.assertIn("put the new shop page live?", question_faults(state, "Fixed the footer too.")[0])
         self.assertEqual(question_faults(state, "Fixed the footer.\n\nNeeds user: nothing"), [])
         self.assertEqual(question_faults(state, "Fixed the header."), [])
+
+
+class EmptyRequests(unittest.TestCase):
+    def empty(self, message):
+        return any("does not show" in fault for fault in question_faults({}, message))
+
+    def test_a_table_to_answer_by_number_with_links_shows_nothing(self):
+        table = "| | Ready | Details |\n|---|---|---|\n| 1 | Shop: publish the fix | [report](/work/shop.md) |\n| 2 | Blog: publish the fix | [report](https://x.jp/blog) |"
+        self.assertTrue(self.empty(f"{table}\n\nNeeds user: say yes by number to the two finished fixes for the shop and the blog."))
+
+    def test_names_and_a_hint_to_the_chat_show_nothing(self):
+        self.assertTrue(self.empty("Both letters are ready.\n\nNeeds user: may I send your letters to North Bank and South Bank? You can read the texts in the chat. I recommend yes."))
+        self.assertTrue(self.empty("Needs user: reply `ship it` to put version 0.5.0 of the camera page live at https://x.jp/camera."))
+        self.assertTrue(self.empty("Run this:\n```\nnpm publish\n```\n\nNeeds user: may I publish the new version of the package today?"))
+
+    def test_the_exact_text_a_picture_or_today_and_after_show_it(self):
+        ask = "\n\nNeeds user: may I send both bids to the two shops tonight? I recommend yes, because it costs nothing."
+        text = "Hello, I build small shop pages and can start on Monday for 4,000."
+        for shown in (f"Bid 1:\n```\n{text}\n```\nBid 2:\n```\n{text}\n```", f"Bid 1:\n> {text}", "![Both bids](/work/bids.png)",
+                      "- **Shop:** today it shows no price. After: it shows the price.",
+                      "| | Today | After your yes |\n|---|---|---|\n| Shop | no price | with the price |"):
+            self.assertFalse(self.empty(shown + ask), shown)
+
+    def test_questions_that_let_nothing_out(self):
+        for question in ("what is your current address, with the postal code? Seven more letters need it before they can be sent.",
+                         "which layout for the project list? A puts the filters above it, B puts it beside the desk. I recommend B.",
+                         "plug a drive with at least 75 GB free into this Mac, so that the old photos can move to it.",
+                         "nothing"):
+            self.assertFalse(self.empty(f"Done.\n\nNeeds user: {question}"), question)
+
+    def test_a_repeated_question_needs_no_second_picture(self):
+        state = {}
+        self.assertEqual(question_faults(state, Faults.CLEAR), [])
+        self.assertEqual(question_faults(state, Faults.CLEAR.replace("![The new shop page](/work/shop.png)", "The footer is fixed too.")), [])
 
 
 if __name__ == "__main__":
