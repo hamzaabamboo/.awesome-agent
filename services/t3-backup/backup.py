@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps checked copies of T3's database and settings, so that one broken file doesn't take every session with it.
+"""Keeps checked copies of T3's database and settings and of the agents' history, so that one broken file doesn't take every session with it.
 
 backup.py               makes a copy, checks it and drops the old ones
 backup.py --dry-run     says what it would do and changes nothing
@@ -34,8 +34,13 @@ SETTINGS = ("settings.json", "client-settings.json", "desktop-settings.json", "k
 FOLDERS = ("attachments", "themes")
 COUNTED = ("orchestration_v2_projection_threads", "orchestration_v2_projection_messages", "orchestration_v2_projection_turn_items",
            "orchestration_v2_events", "projection_projects", "scheduled_tasks")
+HISTORY = {"claude-projects": HOME / ".claude/projects", "codex-sessions": HOME / ".codex/sessions"}
+HISTORY_FOLDER = "agents"
+LOGINS = re.compile(r"credential|^auth([-_.].*)?\.json$|^\.env|\.(pem|key|p12)$", re.I)
 NAME = re.compile(r"\d{4}-\d\d-\d\d-\d{4}")
+DAY = re.compile(r"\d{4}-\d\d-\d\d")
 PROOF = "copy.json"
+DATABASE_NAME, HISTORY_NAME = "T3's database", "the agents' history"
 LIMITS = {"copies": 3, "low_disk_gb": 11, "too_low_gb": 3, "tell": "Receptionist", **limits().get("t3_backup", {})}
 GIB = 1024 ** 3
 
@@ -157,8 +162,65 @@ def make(source, copies, now=time.localtime):
     return name
 
 
+def sizes(folder):
+    found = {}
+    for place, _, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(place, name)
+            try:
+                if not os.path.islink(path):
+                    found[os.path.relpath(path, folder)] = os.path.getsize(path)
+            except FileNotFoundError:
+                pass
+    return found
+
+
+def compare(source, copy, before):
+    """Agents go on writing at the end of their files, so a copy may be longer than before, but nothing may be missing."""
+    copied, live = sizes(copy), sizes(source)
+    for name, size in before.items():
+        if name in live and copied.get(name, -1) < min(size, live[name]):
+            raise Bad(f"{name} is {'cut short' if name in copied else 'missing'} in the copy")
+
+
+def histories(copies):
+    folder = copies / HISTORY_FOLDER
+    return sorted(item.name for item in folder.iterdir() if DAY.fullmatch(item.name) and (item / PROOF).is_file()) if folder.is_dir() else []
+
+
+def make_history(sources, copies, today):
+    """Clones the agents' own chat files. Only the newest copy stays; the one before goes after the new one is checked."""
+    folder = copies / HISTORY_FOLDER
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for left in folder.glob(".new-*"):
+        shutil.rmtree(left)
+    old, fresh = histories(copies), folder / f".new-{today}"
+    fresh.mkdir(mode=0o700)
+    started, count_of = time.monotonic(), {}
+    try:
+        for name, source in sources.items():
+            if not source.is_dir():
+                continue
+            before = sizes(source)
+            subprocess.run(["/bin/cp", "-cRp", str(source), str(fresh / name)], capture_output=True)
+            compare(source, fresh / name, before)
+            for file in list((fresh / name).rglob("*")):
+                if LOGINS.search(file.name) and not file.is_dir():
+                    file.unlink()
+            count_of[name] = len(before)
+        (fresh / PROOF).write_text(json.dumps({"made": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "files": count_of, "seconds": round(time.monotonic() - started)}, indent=1) + "\n")
+        fresh.rename(folder / today)
+    except OSError as error:
+        raise Bad(f"{type(error).__name__}: {error}") from error
+    finally:
+        shutil.rmtree(fresh, ignore_errors=True)
+    for name in old:
+        shutil.rmtree(folder / name)
+    return sum(count_of.values())
+
+
 def tidy(copies, today, free=disk_free, settle=2.0):
-    """Drops copies nobody needs, then the oldest ones while the disk is low. The newest always stays."""
+    """Drops copies nobody needs. While the disk is low the agents' history goes first, then the oldest databases; the newest always stays."""
     gone = []
 
     def drop(name):
@@ -169,6 +231,11 @@ def tidy(copies, today, free=disk_free, settle=2.0):
     for name in sorted(set(names) - kept(names, today)):
         drop(name)
         time.sleep(settle)
+    for name in histories(copies):
+        if free(copies) < LIMITS["low_disk_gb"]:
+            shutil.rmtree(copies / HISTORY_FOLDER / name)
+            gone.append(f"{HISTORY_FOLDER}/{name}")
+            time.sleep(settle)
     while len(finished(copies)) > 1 and free(copies) < LIMITS["low_disk_gb"]:
         drop(finished(copies)[0])
         time.sleep(settle)
@@ -252,15 +319,14 @@ def write_log(state, kind, text):
         file.write(f"{time.strftime('%m-%d %H:%M:%S')} {kind} {text}\n")
 
 
-def failed(state, copies, reason, telling=tell):
+def failed(state, what, names, copies, reason, telling=tell):
     """Tells once per row of failures, not every six hours."""
-    write_log(state, "FAILED", reason)
-    mark = state / "failing"
+    write_log(state, "FAILED", f"{what}: {reason}")
+    mark = state / f"failing-{what.split()[-1]}"
     if mark.exists():
         return
-    names = finished(copies)
     try:
-        problem = telling(f"The copy of T3's database failed: {reason}. The last good copy is {names[-1] if names else 'missing: there is none'}, in {copies}; "
+        problem = telling(f"The copy of {what} failed: {reason}. The last good copy is {names[-1] if names else 'missing: there is none'}, in {copies}; "
                           f"it was not touched. The next try is in six hours. Log: {state / 'backup.log'}. You get no further message until a copy works again.")
     except Exception as error:
         problem = f"{type(error).__name__}: {error}"
@@ -269,7 +335,23 @@ def failed(state, copies, reason, telling=tell):
         mark.write_text(reason + "\n")
 
 
-def run(source, copies, state, telling=tell):
+def run_history(sources, copies, state, telling=tell):
+    today = time.strftime("%Y-%m-%d")
+    if today in histories(copies) or disk_free(HOME) < LIMITS["low_disk_gb"]:
+        return 0
+    try:
+        number = make_history(sources, copies, today)
+    except Bad as error:
+        failed(state, HISTORY_NAME, histories(copies), copies / HISTORY_FOLDER, str(error), telling)
+        print(f"Failed: {error}", file=sys.stderr)
+        return 1
+    (state / f"failing-{HISTORY_NAME.split()[-1]}").unlink(missing_ok=True)
+    write_log(state, "OK", f"{HISTORY_FOLDER}/{today}, {number} files")
+    print(f"{HISTORY_FOLDER}/{today}, {number} files")
+    return 0
+
+
+def run(source, copies, state, telling=tell, sources=HISTORY):
     state.mkdir(parents=True, exist_ok=True)
     with (state / "lock").open("w") as lock:
         try:
@@ -283,21 +365,28 @@ def run(source, copies, state, telling=tell):
                 raise Bad(f"only {free:.1f} GB of disk is free")
             name = make(source, copies)
         except Bad as error:
-            failed(state, copies, str(error), telling)
+            failed(state, DATABASE_NAME, finished(copies), copies, str(error), telling)
             print(f"Failed: {error}", file=sys.stderr)
             return 1
-        (state / "failing").unlink(missing_ok=True)
+        (state / f"failing-{DATABASE_NAME.split()[-1]}").unlink(missing_ok=True)
         gone = tidy(copies, time.strftime("%Y-%m-%d"))
         text = f"{name}, {free:.1f} GB free before, {disk_free(HOME):.1f} after; dropped {', '.join(gone) or 'none'}"
         write_log(state, "OK", text)
         print(text)
-        return 0
+        if any(name.startswith(HISTORY_FOLDER) for name in gone):
+            return 0
+        return run_history(sources, copies, state, telling)
 
 
 def show(copies):
     for name in finished(copies):
         proof = json.loads((copies / name / PROOF).read_text())
         print(f"{name}  {proof['gb']} GB  {proof['rows'].get(COUNTED[0], '?')} sessions  {proof['rows'].get(COUNTED[2], '?')} items")
+
+
+    for name in histories(copies):
+        proof = json.loads((copies / HISTORY_FOLDER / name / PROOF).read_text())
+        print(f"{HISTORY_FOLDER}/{name}  {', '.join(f'{number} files in {folder}' for folder, number in proof['files'].items())}")
 
 
 def main():
@@ -321,7 +410,8 @@ def main():
         names, name = finished(COPIES), time.strftime("%Y-%m-%d-%H%M")
         drop = sorted({*names, name} - kept([*names, name], name[:10]))
         print(f"{disk_free(HOME):.1f} GB free. Would copy {SOURCE / DATABASE} ({(SOURCE / DATABASE).stat().st_size / GIB:.1f} GB) to {COPIES / name}, "
-              f"then drop {', '.join(drop) or 'nothing'}; below {LIMITS['low_disk_gb']} GB also the oldest ones, never the last.")
+              f"then drop {', '.join(drop) or 'nothing'}; below {LIMITS['low_disk_gb']} GB also the oldest ones, never the last. Agents' history: "
+              f"{'copied today already' if name[:10] in histories(COPIES) else 'would be copied as well'}.")
         return
     sys.exit(run(SOURCE, COPIES, STATE))
 

@@ -37,6 +37,7 @@ class Case(unittest.TestCase):
         (self.source / "secrets").mkdir()
         (self.source / "secrets/key.bin").write_bytes(b"secret")
         self.told = []
+        self.sources = {"claude-projects": self.box / "claude", "codex-sessions": self.box / "codex"}
 
     def add(self, number, db=None):
         for table in (THREADS, ITEMS):
@@ -51,7 +52,7 @@ class Case(unittest.TestCase):
         with mock.patch.object(backup, "make", lambda source, copies: make(source, copies, lambda: now)), \
                 mock.patch.object(backup, "disk_free", lambda folder: free), \
                 mock.patch("builtins.print"):
-            return backup.run(self.source, self.copies, self.state, self.tell)
+            return backup.run(self.source, self.copies, self.state, self.tell, self.sources)
 
     def rows(self, name, table=ITEMS):
         db = sqlite3.connect(self.copies / name / backup.DATABASE)
@@ -189,6 +190,75 @@ class Tidy(Case):
         (self.copies / "tools").mkdir()
         backup.tidy(self.copies, "2026-12-26", lambda folder: 1.0, 0)
         self.assertTrue((self.copies / "tools").is_dir())
+
+
+class History(Case):
+    def setUp(self):
+        super().setUp()
+        self.chat = self.sources["claude-projects"] / "-code-game/abc.jsonl"
+        self.chat.parent.mkdir(parents=True)
+        self.chat.write_text("line\n" * 100)
+        (self.chat.parent / "test_credentials.md").write_text("login")
+        (self.chat.parent / "auth.json").write_text("login")
+        (self.chat.parent / "author.json").write_text("kept")
+
+    def test_takes_the_chats_and_no_logins(self):
+        self.assertEqual(backup.make_history(self.sources, self.copies, "2026-12-26"), 4)
+        copy = self.copies / "agents/2026-12-26"
+        self.assertEqual((copy / "claude-projects/-code-game/abc.jsonl").read_text(), self.chat.read_text())
+        self.assertEqual(sorted(item.name for item in (copy / "claude-projects/-code-game").iterdir()), ["abc.jsonl", "author.json"])
+        self.assertEqual((self.copies / "agents").stat().st_mode & 0o777, 0o700)
+        self.assertTrue((self.chat.parent / "auth.json").exists())
+
+    def test_the_managed_account_is_never_in_it(self):
+        self.assertFalse([path for path in backup.HISTORY.values() if ".claude-work" in str(path)])
+
+    def test_only_the_newest_stays(self):
+        backup.make_history(self.sources, self.copies, "2026-12-25")
+        backup.make_history(self.sources, self.copies, "2026-12-26")
+        self.assertEqual(backup.histories(self.copies), ["2026-12-26"])
+
+    def test_once_a_day_with_the_database(self):
+        self.assertEqual([self.run_once(0), self.run_once(1)], [0, 0])
+        self.assertEqual((self.state / "backup.log").read_text().count("agents/"), 1)
+
+    def test_a_missing_or_cut_file_is_bad_and_the_old_copy_stays(self):
+        backup.make_history(self.sources, self.copies, "2026-12-25")
+        copy = self.box / "cut"
+        (copy / "-code-game").mkdir(parents=True)
+        before = backup.sizes(self.sources["claude-projects"])
+        with self.assertRaisesRegex(backup.Bad, "missing"):
+            backup.compare(self.sources["claude-projects"], copy, before)
+        for name in before:
+            (copy / name).write_text("x")
+        with self.assertRaisesRegex(backup.Bad, "cut short"):
+            backup.compare(self.sources["claude-projects"], copy, before)
+        with mock.patch.object(backup, "compare", side_effect=backup.Bad("test")):
+            self.assertEqual([self.run_once(0), self.run_once(1)], [1, 1])
+        self.assertEqual(backup.histories(self.copies), ["2026-12-25"])
+        self.assertEqual(len(backup.finished(self.copies)), 2)
+        self.assertEqual(len(self.told), 1)
+
+    def test_files_that_grow_or_go_meanwhile_are_fine(self):
+        source, before = self.sources["claude-projects"], backup.sizes(self.sources["claude-projects"])
+        copy = self.box / "copy"
+        subprocess.run(["/bin/cp", "-cRp", str(source), str(copy)], check=True)
+        with self.chat.open("a") as file:
+            file.write("more\n")
+        (source / "-code-game/author.json").unlink()
+        (copy / "-code-game/author.json").unlink()
+        backup.compare(source, copy, before)
+
+    def test_goes_before_any_database_when_the_disk_is_low(self):
+        self.run_once(0)
+        self.run_once(1)
+        room = iter([5.0, 20.0])
+        self.assertEqual(backup.tidy(self.copies, "2026-12-26", lambda folder: next(room, 20.0), 0), [f"agents/{time.strftime('%Y-%m-%d')}"])
+        self.assertEqual(len(backup.finished(self.copies)), 2)
+
+    def test_is_not_made_while_the_disk_is_low(self):
+        self.assertEqual(self.run_once(0, free=8.0), 0)
+        self.assertEqual(backup.histories(self.copies), [])
 
 
 class Drive(Case):
