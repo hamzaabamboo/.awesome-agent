@@ -14,6 +14,7 @@ BROWSERS = ("Google Chrome for Testing", "chrome-headless-shell", "headless_shel
 APP_FOLDERS = ("/Applications/", HOME + "/Applications/")
 AGENT_RUNTIMES = ("/Applications/ChatGPT.app/Contents/Resources/cua_node/", "/Applications/Xcode")
 TERMINALS = ("T3 Code", "Terminal", "iTerm", "Ghostty", "Visual Studio Code", "Warp", "kitty")
+WINDOWLESS = {"blender": {"-b", "--background"}, "gimp": {"-i", "--no-interface"}}
 SYSTEM_FOLDERS = ("/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/")
 VIDEO_DECODER = "VTDecoderXPCService"
 OWN_SERVICES = "/.awesome-agent/services/"
@@ -78,12 +79,14 @@ def is_agent(process):
     return bool(script) and ("/claude-code/" in script[0] or os.path.basename(script[0]) in AGENTS)
 
 
-def is_windowless_render(process):
-    return base(process) == "Blender" and bool({"-b", "--background"} & set(process.args or ()))
+def is_windowless(process):
+    given = {part.split("=")[0] for part in process.args or ()}
+    own = next((flags for app, flags in WINDOWLESS.items() if base(process).lower().startswith(app)), set())
+    return bool(given & ({"--headless"} | own))
 
 
 def is_app(process):
-    if process.path.startswith(AGENT_RUNTIMES) or is_browser(process) or is_windowless_render(process):
+    if process.path.startswith(AGENT_RUNTIMES) or is_browser(process) or is_windowless(process):
         return False
     return process.path.startswith(APP_FOLDERS) or (not process.path and process.name.startswith(TERMINALS))
 

@@ -77,10 +77,13 @@ class Jobs(unittest.TestCase):
             process(35, 20, "postgres", 3, "/x/bin/postgres", thread="t"), process(36, 1, "python3", 3, args=("python3", "/x/.awesome-agent/services/recall/server.py"), thread="t"),
             process(37, 1, "java", 6, "/Users/x/minecraft/java"), process(38, 33, "node", 4, "/x/node")), [])
 
-    def test_blender_counts_only_without_a_window(self):
-        path = "/Applications/Blender.app/Contents/MacOS/Blender"
-        result = found(T3, CLAUDE, process(30, 20, "Blender", 6, path, ("Blender", "-b", "scene.blend")), process(31, 1, "Blender", 9, path, ("Blender", "scene.blend")))
-        self.assertEqual([[member.pid for member in job.members] for job in result], [[30]])
+    def test_apps_count_only_without_a_window(self):
+        apps = "/Applications/{0}.app/Contents/MacOS/{0}"
+        cases = [("Blender", ("-b", "x.blend"), 1), ("Blender", ("x.blend",), 0), ("gimp-3.2", ("-i", "-b", "x"), 1), ("gimp-3.2", ("-b", "x"), 0),
+                 ("soffice", ("--headless", "x"), 1), ("Google Chrome", ("--headless=new",), 1), ("Google Chrome", ("--remote-debugging-port=9222",), 0)]
+        for name, args, count in cases:
+            with self.subTest(name=name, args=args):
+                self.assertEqual(len(found(T3, CLAUDE, process(30, 20, name, 6, apps.format(name), (name, *args)))), count)
 
     def test_left_over_processes_count_together_when_a_session_started_them(self):
         result = found(*[process(30 + n, 1, "worker", 0.5, group=30, thread="t") for n in range(4)], process(50, 1, "worker", 9, group=50))
