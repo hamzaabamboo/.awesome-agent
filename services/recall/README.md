@@ -28,6 +28,7 @@ This is the only part that sends something out: the messages go to the user's ow
 
 - Agents in T3 Code: add an MCP server named `recall` with the command `/usr/bin/python3` and the path of `server.py`.
 - The T3 frontend: `install.sh --frontend <build folder>` writes the address and the key next to the build.
+- The T3 home page: `GET /board` hands it `~/.local/state/receptionist/board.json`, the Receptionist's list of what the user asked for.
 - A terminal: `past.py "buy button colour"`, `find_code.py formatPrice`.
 
 ## Limits

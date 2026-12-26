@@ -31,33 +31,7 @@ def after(minutes):
     return NOON + timedelta(minutes=minutes)
 
 
-class Questions(unittest.TestCase):
-    def check(self, text, question):
-        self.assertEqual(ny.question_in(text), question)
-
-    def test_plain_bold_and_list_lines(self):
-        self.check(ASK, "pick the red or the blue logo.")
-        self.check("**Needs user:** say go.", "say go.")
-        self.check("**Needs user**: say go.", "say go.")
-        self.check("**Needs user: say go.**", "say go.")
-        self.check("- External blocker: the bank must answer.\n- Tests pass.", "the bank must answer.")
-        self.check("2. needs user: say go.\n   It takes a minute.\n3. Pushed.", "say go.\n   It takes a minute.")
-
-    def test_a_list_or_code_after_a_colon_belongs_to_it(self):
-        self.check("**Needs user**, same two questions as before:\n\n1. Red?\n\n2. Big?\n\nThe rest is done.", "same two questions as before:\n1. Red?\n2. Big?")
-        self.check("Needs user: paste this:\n```\na\n\nb\n```\nThen I go on.", "paste this:\n```\na\n\nb\n```")
-
-    def test_several_lines_become_one_question(self):
-        self.check("Needs user: red or blue?\nExternal blocker: the key is missing.", "red or blue?\n\nthe key is missing.")
-
-    def test_no_question(self):
-        for text in ("Done.", "The form needs user names.", "Needs user accounts first.", "```\nNeeds user: example\n```", "The line `Needs user:` is missing."):
-            self.check(text, None)
-
-    def test_a_session_can_take_its_question_back(self):
-        for text in ("Needs user: none.", "Needs user: nothing right now", "**Needs user:** nothing, Ham answered elsewhere"):
-            self.check(text, "")
-
+class Words(unittest.TestCase):
     def test_local_links_and_long_texts(self):
         self.assertEqual(ny.tidy("Hear [this](/Users/x/a.mp3) or [that](https://x.jp/b)."), "Hear this or [that](https://x.jp/b).")
         self.assertLess(len(ny.tidy("word " * 2000)), ny.LONGEST + 40)
@@ -150,22 +124,29 @@ class NeedsYou(unittest.TestCase):
         self.assertEqual([verb for verb, _ in self.calls], ["send", "done", "send"])
         self.assertEqual(self.calls[0][1]["key"], self.calls[1][1]["key"])
 
-    def test_another_agent_before_the_first_ping_does_not_swallow_it(self):
-        self.session("Shop guy")
-        self.run_("Shop guy", 0, ASK)
-        self.run_("Shop guy", 1.2, "No, the page belongs elsewhere.", by="agent", said="A question from another guy")
-        self.assertEqual(self.pass_(1.5), [("Shop guy", "wait")])
-        self.assertEqual(self.pass_(3), [("Shop guy", "sent")])
-        self.assertEqual(self.sent()[0]["question"], "pick the red or the blue logo.")
-
-    def test_only_the_user_or_the_session_itself_closes_a_question(self):
+    def test_a_question_that_the_next_answer_does_not_repeat_is_over(self):
         self.session("Shop guy")
         self.run_("Shop guy", 0, ASK)
         self.pass_(3)
-        self.run_("Shop guy", 4, "Noted.", by=None, work=False)
-        self.run_("Shop guy", 5, "Did more work.", by="agent")
-        self.run_("Shop guy", 6, "The nightly job is done.", by="user", said="Run the nightly job.", message="scheduled-task-message:x")
-        self.run_("Shop guy", 7, None, by="user", said="/compact", work=False)
+        self.run_("Shop guy", 5, "The red one is printed.", by="agent")
+        self.assertEqual(self.pass_(6), [("Shop guy", "done")])
+        self.assertEqual(self.calls[-1][1]["text"], "~~**Shop guy**~~ · no longer open")
+        self.run_("Shop guy", 8, ASK, by="agent")
+        self.assertEqual(self.pass_(11), [("Shop guy", "reopen")])
+
+    def test_a_question_moved_past_before_its_ping_is_never_sent(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.run_("Shop guy", 1.2, "Done without it.", by="agent")
+        self.assertEqual(self.pass_(1.5) + self.pass_(3), [])
+
+    def test_a_question_stays_open_while_nothing_new_is_said(self):
+        self.session("Shop guy")
+        self.run_("Shop guy", 0, ASK)
+        self.pass_(3)
+        self.run_("Shop guy", 4, "\u2014", by=None, work=False)
+        self.run_("Shop guy", 5, None, by="user", said="/compact", work=False)
+        self.run_("Shop guy", 6, ASK, by="agent")
         self.assertEqual(self.pass_(8), [])
         self.run_("Shop guy", None, by="agent", status="running")
         self.assertEqual(self.pass_(9), [])

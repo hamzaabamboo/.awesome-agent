@@ -7,6 +7,26 @@ SKILL_ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills", HOME / ".codex/
 INJECT_BYTES = 45000
 SKILL_TOKEN = re.compile(r"(?:^|[\s(\[{\"'])[$/]([a-z][a-z0-9:_-]{1,63})(?=$|[\s)\]}\"'`.,;:!?])", re.MULTILINE)
 EXPANDED = re.compile(r"<command-name>/([a-z0-9:_-]+)</command-name>")
+HANDOFF_ITEM = re.compile(r"^\[Historical (\w+);[^\n]*\]\n", re.M)
+HANDOFF_RUN = re.compile(r"\brun=run:\S*?:ordinal:(\d+)")
+NOT_USER_ITEM = re.compile(r"^\[T3 Code: [^\]]*not the user")
+
+
+def user_words(text):
+    """The user's own latest words in a prompt that carries the history of a moved session."""
+    items = list(HANDOFF_ITEM.finditer(text))
+    if not items:
+        return text
+    kept, run = {}, None
+    for item, following in zip(items, items[1:] + [None]):
+        started = HANDOFF_RUN.search(item.group(0))
+        run = started.group(1) if started else run
+        body = text[item.end():following.start() if following else len(text)]
+        if item.group(1) != "user":
+            body = body.partition("\nUser message:\n")[2]
+        if body and not NOT_USER_ITEM.match(body):
+            kept.setdefault(run, []).append(body)
+    return "\n".join([text[:items[0].start()]] + kept.get(run, []))
 
 
 def skill_file(name):

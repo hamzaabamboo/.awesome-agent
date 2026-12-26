@@ -2,12 +2,14 @@
 
 Sends the user one message when a T3 session on this Mac waits for a decision, marks it when it is answered, and lists at noon what is still open. A plain Python script, started by launchd every two minutes; no agent and no model.
 
-`install.sh` turns it on for one Mac, `install.sh --remove` turns it off. `needs_you.py --dry-run` prints every open question and what a pass would do now; it sends and stores nothing.
+`install.sh` turns it on for one Mac, `install.sh --remove` turns it off. `needs_you.py --dry-run` prints every open question with its state and what a pass would do now; it sends and stores nothing.
 
 ## What counts as a question
 
 - A question card or an approval that T3 shows in the chat and that is still open.
-- A finished run whose last message has a line that starts with `Needs user:` or `External blocker:`, also in bold or in a list. When that line ends with a colon, the list or code after it belongs to the question.
+- The newest answer of a session, when it has a line that starts with `Needs user:` or `External blocker:`, also in bold or in a list. When that line ends with a colon, the list or code after it belongs to the question.
+
+The question must make sense on its own, because the user sees nothing else. `shared/hooks/question_line.py` reads the line for this service and for the stop hooks of Claude Code, Codex and Antigravity; those send an agent back once when a reply drops its open question, or when its question points to another message ("the steps above"), answers in codes ("21 yes") or belongs to another session. T3's home page reads the line by the same rules (`asks/marked.ts` in the custom frontend).
 
 Only in sessions that the user has not settled, archived or snoozed. Workers and side chats never count, and neither do finished work, errors and status.
 
@@ -20,12 +22,10 @@ Only in sessions that the user has not settled, archived or snoozed. Workers and
 
 ## When it is closed
 
-Only by the user or by the session itself:
-
 - The user writes in the chat, answers the card, or settles or archives the session. Snoozing changes nothing.
-- The session ends a later reply with a newer `Needs user:` line, which replaces the question, or with `Needs user: nothing`, which takes it back.
+- The session has moved on: its next finished answer does not repeat the question. The same words keep it open without a second ping, other words replace it.
 
-Messages from other agents, timers, `/compact` and later work without such a line close nothing. A question that was marked as answered by mistake is opened again in the same message, without a second ping.
+A run that is still going, an answer that says nothing, such as "—", and `/compact` close nothing. An agent does not lose a question by accident: the stop hook sends a reply back once when it drops an open question without a word. T3's home page also hides a question while the session works on something newer. A question that comes back in the same words is opened again in the same message.
 
 ## Once a day
 

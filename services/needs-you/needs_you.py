@@ -2,7 +2,7 @@
 """Pings the user once for every question an open T3 session has for them, and lists what is still open once a day.
 
 needs_you.py             one pass; launchd starts it every two minutes
-needs_you.py --dry-run   prints every open question and what a pass would do now; sends and stores nothing
+needs_you.py --dry-run   prints every open question with its state, and what a pass would do now; sends and stores nothing
 """
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -18,8 +18,9 @@ import sys
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "services/keep-going"))
+sys.path[:0] = [str(ROOT / "services/keep-going"), str(ROOT / "shared/hooks")]
 import keep_going as kg
+from question_line import question_in
 
 HOME = Path.home()
 CONFIG = ROOT / "shared/needs-you.local.json"
@@ -36,61 +37,7 @@ NOON = range(12, 15)
 LONGEST = 1500
 FROM = "[Automatic message from the harness (services/needs-you), not from the user.]\n\n"
 REFUSED = 2
-MARK = re.compile(r"^[\s>#*_+-]*(?:\d+[.)]\s*)?[*_]*(?:needs user|external blocker)\b[*_]*\s*(?:[:,.–—-]|$)[*_\s]*", re.I)
-NOTHING = re.compile(r"(?:(?:nothing|none|n/a)\b.{0,30}|no(?: action| decision)?(?: needed)?\W*)$", re.I)
-ITEM = re.compile(r"(\s*)(?:[-*+]|\d+[.)])\s")
 LOCAL_LINK = re.compile(r"\[([^\]]+)\]\((?!https?://)[^)]*\)")
-
-
-def blocks(lines):
-    """Paragraphs and code fences of a message, each as its list of lines."""
-    found, fenced = [[]], False
-    for line in lines:
-        fence = line.lstrip().startswith("```")
-        if fenced or fence:
-            if fence and not fenced:
-                found.append([])
-            found[-1].append(line)
-            if fence and fenced:
-                found.append([])
-            fenced = fenced != fence
-        elif not line.strip():
-            found.append([])
-        else:
-            if MARK.match(line) and found[-1]:
-                found.append([])
-            found[-1].append(line)
-    return [block for block in found if block]
-
-
-def own_lines(block):
-    """The lines that belong to a marked line; in a list, the next item is another matter."""
-    item = ITEM.match(block[0])
-    for number, line in enumerate(block[1:], 1):
-        after = item and ITEM.match(line)
-        if after and len(after[1]) <= len(item[1]):
-            return block[:number]
-    return block
-
-
-def question_in(text):
-    """What a message asks under its "Needs user:" or "External blocker:" lines, "" when they take it back, None without such a line."""
-    parts, marked, rest = [], False, blocks(text.split("\n"))
-    while rest:
-        block = own_lines(rest.pop(0))
-        if not MARK.match(block[0]):
-            continue
-        marked = True
-        asked = ["\n".join([MARK.sub("", block[0], count=1), *block[1:]]).strip()]
-        while rest and not MARK.match(rest[0][0]) and (
-                not asked[-1] or asked[-1].endswith(":") or ITEM.match(asked[-1]) and ITEM.match(rest[0][0])):
-            asked.append("\n".join(rest.pop(0)).strip())
-        whole = "\n".join(filter(None, asked))
-        if whole.count("**") % 2:
-            whole = "".join(whole.rsplit("**", 1))
-        if whole and not NOTHING.match(whole):
-            parts.append(whole)
-    return "\n\n".join(parts) if marked else None
 
 
 def tidy(text):
@@ -131,21 +78,20 @@ def written_by_user(db, thread_id):
 
 
 def standing_question(db, thread_id):
-    """The newest question since the user last wrote. Only they or a newer line of the session itself end it, never another agent's message."""
+    """What the newest finished answer asks. Without the line the session has moved on; an answer that says nothing changes nothing."""
     message, wrote = written_by_user(db, thread_id)
     for run in db.execute("select * from orchestration_v2_projection_runs where thread_id = ? and status = 'completed'"
                           " order by ordinal desc limit 200", (thread_id,)):
         last = db.execute("select payload_json, updated_at from orchestration_v2_projection_turn_items where run_id = ?"
                           " and type = 'assistant_message' order by ordinal desc limit 1", (run["run_id"],)).fetchone()
-        if last is None:
+        text = (json.loads(last[0]).get("text") or "").strip() if last else ""
+        if len(text) < 2:
             continue
-        at = kg.moment(last[1])
-        if wrote and at < wrote:
+        at, question = kg.moment(last[1]), question_in(text)
+        if not question or wrote and at < wrote:
             break
-        question = question_in(json.loads(last[0]).get("text") or "")
-        if question is not None:
-            return [{"key": key_of(thread_id, message, question), "at": at, "question": question, "options": [],
-                     "account": run["provider_instance_id"]}] if question else []
+        return [{"key": key_of(thread_id, message, question), "at": at, "question": question, "options": [],
+                 "account": run["provider_instance_id"]}]
     return []
 
 
@@ -398,9 +344,12 @@ def main():
     place = {"folders": config.get("private_folders", []), "environment": ENVIRONMENT.read_text().strip()}
     if args.dry_run:
         with kg.open_database() as db:
-            shown = {ask["key"]: message(ask) for asks in survey(db, now, **place).values() for ask in asks or []}
-            for who, action, key in run_pass(db, load_state(), now, lambda *_: True, lambda _: None, **place):
-                print(json.dumps({"action": action, "who": who, **shown.get(key, {"key": key})}, ensure_ascii=False))
+            state = load_state()
+            for ask in sorted((ask for asks in survey(db, now, **place).values() for ask in asks or []), key=lambda ask: ask["at"]):
+                status = state["asks"].get(ask["key"], {}).get("status", "new")
+                print(json.dumps({"open": status, "since": f"{ask['at'].astimezone():%m-%d %H:%M}", **message(ask)}, ensure_ascii=False))
+            for who, action, key in run_pass(db, state, now, lambda *_: True, lambda _: None, **place):
+                print(json.dumps({"would": action, "who": who, "key": key}, ensure_ascii=False))
             print("\n".join(["Messages waiting behind a running turn:", *(stuck_messages(db, now, place["environment"]) or ["none"])]))
         return
     if not PLIST.exists() or not config.get("command"):

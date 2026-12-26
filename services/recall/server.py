@@ -5,7 +5,7 @@ server.py                   MCP over stdin and stdout, started by T3 for each ag
 server.py --once            answers one web request on stdin and stdout; launchd starts it per connection
 server.py --listen PORT     the same web answers from one process, for tests
 
-The web part only reads: GET /recall?q= and GET /code?q=. It listens on 127.0.0.1 and always needs the key in
+The web part only reads: GET /recall?q=, GET /code?q= and GET /board, the Receptionist's list of what the user asked for. It listens on 127.0.0.1 and always needs the key in
 ~/.config/recall/token, because other programs on this Mac and containers can reach a local port.
 """
 import hmac
@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 HOME = Path(os.environ.get("RECALL_HOME", Path.home()))
 TOKEN = HOME / ".config/recall/token"
+BOARD = HOME / ".local/state/receptionist/board.json"
 PORT = 5746
 APP = "t3code://app"
 ORIGINS = {APP, *os.environ.get("RECALL_ORIGINS", "").split()}
@@ -138,6 +139,8 @@ def answer(method, target, headers):
     if not has_key(headers):
         return 401, None
     url = urlsplit(target)
+    if url.path == "/board" and method == "GET":
+        return (200, json.loads(BOARD.read_text())) if BOARD.exists() else (404, None)
     kind = {"/recall": "recall", "/code": "find_code"}.get(url.path)
     if kind is None:
         return 404, None

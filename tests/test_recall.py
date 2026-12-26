@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -405,6 +406,15 @@ class Recall(unittest.TestCase):
         self.assertEqual(self.ask("/code?q=formatPrice")[1]["files_found"], 4)
         self.assertEqual(self.ask("/code?q=")[0].status, 400)
         self.assertEqual(self.ask("/else?q=a")[0].status, 404)
+
+    def test_the_page_reads_the_list_of_requests(self):
+        self.assertEqual(self.ask("/board")[0].status, 404)
+        path = Path(self.env["RECALL_HOME"]) / ".local/state/receptionist/board.json"
+        path.parent.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, path.parent)
+        path.write_text('{"updated": "2026-12-27T00:50:05+09:00", "items": []}')
+        self.assertEqual(self.ask("/board")[1]["items"], [])
+        self.assertEqual(self.ask("/board", authorization=None)[0].status, 401)
 
     def test_the_packaged_app_sends_no_origin_and_still_may_read(self):
         for method, status in (("GET", 200), ("OPTIONS", 204)):

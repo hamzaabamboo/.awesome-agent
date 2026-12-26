@@ -4,14 +4,14 @@
 prompt    inject the hard look-it-up rule on every user prompt, the user's decisions in this project that a
           Codex session does not know yet, plus every installed skill the user names ($name or /name),
           recorded for the stop gate
-pretool   remind once per
-          mid-turn message (Claude queued_command) to reply first; load skills it names
+pretool   remind once per mid-turn message (Claude queued_command) to reply first; load skills it names
 posttool  tell the agent to split a code file an edit grew past MAX_LINES
 stop      refuse to end a turn whose final message does not report each named skill, and refuse once to end
-          a question turn that ran no web lookup and cites no Sources line; have new messages read and working
+          a question turn that ran no web lookup and cites no Sources line, or one that leaves the user a
+          question they cannot understand or no longer see (question_line.py); have new messages read and working
           time sent in the background
 agy       Antigravity hooks.json adapter: PreInvocation injects skills and split notices, PostToolUse tracks
-          file growth, Stop continues the loop while a named skill is unreported
+          file growth, Stop continues the loop while a named skill is unreported or a question is at fault
 """
 import json
 import os
@@ -23,7 +23,8 @@ from pathlib import Path
 import coding_time
 import memory_notes
 import model_rule
-from skill_requests import EXPANDED, missing_reports, named_skills, skill_context, skill_file, unreported_message
+from question_line import question_faults, question_in
+from skill_requests import EXPANDED, missing_reports, named_skills, skill_context, skill_file, unreported_message, user_words
 
 HOME = Path.home()
 STATE_DIR = Path(os.environ.get("AGENT_GATES_STATE", HOME / ".local/state/agent-gates"))
@@ -38,9 +39,6 @@ NOT_USER = re.compile(
     r"\s*(?:Delegated task (?:node:|\"[^\n]{1,300}\" \[\w+\])|<task-notification|<cross-session-message\b|"
     r"\[T3 Code: [^\]\n]*not the user)"
 )
-HANDOFF_ITEM = re.compile(r"^\[Historical (\w+);[^\n]*\]\n", re.M)
-HANDOFF_RUN = re.compile(r"\brun=run:\S*?:ordinal:(\d+)")
-NOT_USER_ITEM = re.compile(r"^\[T3 Code: [^\]]*not the user")
 USAGE_SCRIPT = HOME / ".agents/skills/agent-usage/scripts/agent_usage.py"
 ACCOUNTS = HOME / ".config/agent-usage/accounts.json"
 
@@ -88,22 +86,6 @@ def retain_skills(state, names):
     state["turn_skills"] = list(dict.fromkeys(state.get("turn_skills", []) + names))
 
 
-def user_words(text):
-    items = list(HANDOFF_ITEM.finditer(text))
-    if not items:
-        return text
-    kept, run = {}, None
-    for item, following in zip(items, items[1:] + [None]):
-        started = HANDOFF_RUN.search(item.group(0))
-        run = started.group(1) if started else run
-        body = text[item.end():following.start() if following else len(text)]
-        if item.group(1) != "user":
-            body = body.partition("\nUser message:\n")[2]
-        if body and not NOT_USER_ITEM.match(body):
-            kept.setdefault(run, []).append(body)
-    return "\n".join([text[:items[0].start()]] + kept.get(run, []))
-
-
 def asks_question(text):
     text = text or ""
     if len(text) > BRIEF_CHARS:
@@ -141,6 +123,7 @@ def on_prompt(payload, state):
             emit({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": decided}})
         return
     text = user_words(text) if isinstance(text, str) else text
+    state.pop("open_question", None)
     expanded = set(EXPANDED.findall(text or ""))
     leading = re.match(r"\s*/([a-z0-9:_-]+)", text or "")
     if leading:
@@ -320,6 +303,11 @@ def last_assistant_text(path):
     return None
 
 
+def final_message(payload):
+    message = payload.get("last_assistant_message")
+    return message if isinstance(message, str) and message.strip() else last_assistant_text(payload.get("transcript_path"))
+
+
 CODEX_WEB = {"web_search_call", "web_search_end"}
 
 
@@ -387,19 +375,18 @@ def on_stop(payload, state):
     if state.get("routing_error"):
         usage = current_route()
         state["routing_error"] = usage.get("error") if usage else None
+    message = final_message(payload)
     if payload.get("stop_hook_active"):
+        state["open_question"] = question_in(message or "")
         state.pop("turn_skills", None)
         state.pop("turn_question", None)
         if state.get("routing_error"):
             emit({"systemMessage": f"Routing check failed ({state['routing_error']}); recovery remains unresolved."})
         return
     names = state.get("turn_skills") or []
-    message = payload.get("last_assistant_message")
-    if not isinstance(message, str) or not message.strip():
-        message = last_assistant_text(payload.get("transcript_path"))
     if not isinstance(message, str):
         return
-    reasons = []
+    reasons = question_faults(state, message)
     if state.get("routing_error") and not re.search(r"routing check failed", message, re.I):
         reasons.append(
             f"Routing check failed ({state['routing_error']}). Report this unresolved failure and the "
@@ -445,6 +432,8 @@ def on_agy(payload, state):
         text = payload.get("lastUserInput")
         if isinstance(text, str) and text != state.get("agy_last_input"):
             state["agy_last_input"] = text
+            if not NOT_USER.match(text):
+                state.pop("open_question", None)
             retain_skills(state, named_skills(text))
             usage = current_route(maintenance=needs_maintenance(text, payload.get("cwd") or ""))
             route = usage["routing"] if usage else "Use personal defaults."
@@ -463,13 +452,13 @@ def on_agy(payload, state):
     elif event == "Stop":
         memory_notes.read_new()
         coding_time.send()
-        names = state.get("turn_skills") or []
         message = agy_final_text(payload.get("transcriptPath"))
-        missing = missing_reports(names, message)
-        if missing and not payload.get("continuationActive"):
-            emit({"decision": "continue", "reason": unreported_message(missing)})
+        missing = missing_reports(state.get("turn_skills") or [], message)
+        reasons = [*([unreported_message(missing)] if missing else []), *question_faults(state, message)]
+        if reasons and not payload.get("continuationActive"):
+            emit({"decision": "continue", "reason": "\n\n".join(reasons)})
         else:
-            state["turn_skills"] = []
+            state.update(turn_skills=[], open_question=question_in(message or ""))
             emit({})
     else:
         emit({})

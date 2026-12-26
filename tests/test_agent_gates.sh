@@ -161,6 +161,16 @@ expect agy_post_big '{}' "$(run agy "$(agy '{"hookEventName":"PostToolUse","tool
 expect agy_split_notice 'over 500 lines' "$(run agy "$(agy '{"hookEventName":"PreInvocation","lastUserInput":"next"}')")"
 printf '%s\n' '{"type":"PLANNER_RESPONSE","content":"demo-skill: 2/2 steps done."}' >> "$work/agy.jsonl"
 expect agy_stop_reported '{}' "$(run agy "$(agy '{"hookEventName":"PreInvocation","lastUserInput":"use /demo-skill"}' >/dev/null; run agy "$(agy '{"hookEventName":"Stop"}')")")"
+printf '%s\n' '{"type":"PLANNER_RESPONSE","content":"Needs user: which one, 1, 2 or 3?"}' >> "$work/agy.jsonl"
+expect agy_unclear_question 'could not answer it' "$(run agy "$(agy '{"hookEventName":"Stop"}')")"
+
+expect stop_unclear_question 'could not answer it' "$(run stop "$(json session_id q1 last_assistant_message 'Needs user: "21 yes" to push the shop, which puts it live.')")"
+expect stop_question_asked empty "$(run stop '{"session_id":"q2","last_assistant_message":"Needs user: put the new shop page live? I recommend yes, every check passes."}')"
+expect stop_question_left_open 'is still open' "$(run stop '{"session_id":"q2","last_assistant_message":"Fixed the footer."}')"
+expect stop_question_dropped empty "$(run stop '{"session_id":"q2","stop_hook_active":true,"last_assistant_message":"Fixed the footer."}'; run stop '{"session_id":"q2","last_assistant_message":"Fixed the header."}')"
+run stop '{"session_id":"q3","last_assistant_message":"Needs user: put the new shop page live? I recommend yes, every check passes."}' > /dev/null
+run prompt "$(json session_id q3 prompt 'yes')" > /dev/null
+expect stop_question_answered empty "$(run stop '{"session_id":"q3","last_assistant_message":"It is live."}')"
 
 expect bad_json empty "$(run stop 'not json')"
 expect bad_mode empty "$(run nope '{}')"
