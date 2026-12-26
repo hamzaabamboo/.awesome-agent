@@ -10,7 +10,7 @@ Every T3 session is in one file, `~/.t3/userdata/statev2.sqlite`. This service k
 2. **Checks before it counts.** The log is folded in, `quick_check` reads every page and the row counts must fit the live ones. Only then does the copy get its name and `copy.json`. A bad one is deleted, the good ones stay, and the Receptionist gets one message; the next one only after a copy has worked again.
 3. **Keeps four at most:** the newest three and the last one from an earlier day. Below 11 GB of free disk the oldest go too, after the new one is checked, and the newest always stays. When T3 compacts its database, every older copy suddenly costs its full size; this is what gives that space back. Below 3 GB nothing is copied.
 
-Measured on December 26, 2026 with 5.4 GB and 4,203 sessions: making a copy takes 14 minutes, nearly all of it reading for the check, at low priority. About 0.02 GB of pages change in 15 minutes, so a day of copies costs less than 2 GB. After a compaction it is 5.4 GB until the older copies are gone.
+Measured on December 26, 2026 with 5.4 GB and 4,203 sessions: making a copy takes 14 minutes, nearly all of it reading for the check, at low priority. On a quiet evening 0.02 GB of pages changed in 15 minutes, but with many sessions at work one copy held 1.45 GB of its own after five hours, so count on up to 7 GB a day before old copies are dropped. A new copy gives that space back. After a compaction it is 5.4 GB until the older copies are gone.
 
 The agents' history: 9,744 files in 16 seconds and 0.02 GB at first. 180 files with 1.3 GB changed in one day, which is the most a day can cost if all of them were rewritten; files that are deleted or compressed stay occupied until the next day's copy, no longer.
 
