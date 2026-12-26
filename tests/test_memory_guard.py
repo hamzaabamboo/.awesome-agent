@@ -77,6 +77,11 @@ class Jobs(unittest.TestCase):
             process(35, 20, "postgres", 3, "/x/bin/postgres", thread="t"), process(36, 1, "python3", 3, args=("python3", "/x/.awesome-agent/services/recall/server.py"), thread="t"),
             process(37, 1, "java", 6, "/Users/x/minecraft/java"), process(38, 33, "node", 4, "/x/node")), [])
 
+    def test_blender_counts_only_without_a_window(self):
+        path = "/Applications/Blender.app/Contents/MacOS/Blender"
+        result = found(T3, CLAUDE, process(30, 20, "Blender", 6, path, ("Blender", "-b", "scene.blend")), process(31, 1, "Blender", 9, path, ("Blender", "scene.blend")))
+        self.assertEqual([[member.pid for member in job.members] for job in result], [[30]])
+
     def test_left_over_processes_count_together_when_a_session_started_them(self):
         result = found(*[process(30 + n, 1, "worker", 0.5, group=30, thread="t") for n in range(4)], process(50, 1, "worker", 9, group=50))
         self.assertEqual([(job.size, len(job.members)) for job in result], [(2.0, 4)])
