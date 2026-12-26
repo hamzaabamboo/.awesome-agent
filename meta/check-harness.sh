@@ -36,6 +36,7 @@ PARALLEL_SUITES=(
     "python3 -B tests/test_coding_time.py"
     "python3 -B tests/test_keep_going.py"
     "python3 -B tests/test_needs_you.py"
+    "python3 -B tests/test_receptionist_board.py"
     "python3 -B tests/test_question_line.py"
     "python3 -B tests/test_memory_guard.py"
     "python3 -B tests/test_t3_backup.py"

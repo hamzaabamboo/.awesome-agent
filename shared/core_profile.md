@@ -81,7 +81,7 @@ Full ranked demand history: `~/.awesome-agent/shared/local-skills/get-your-shit-
 
 ## Coordinator Dispatch
 - Before starting or steering threads, delegates or Colab, or switching models, read `~/.awesome-agent/shared/routes/coordination.md`.
-- **Sessions:** Only the user settles a session. Settled means finished: never wake, message or change it. Not settled means it stands by: never settle, snooze or archive it. Names are one to three plain words without a "Topic /" front, and they stay as they are. Groups, roles and naming rules: `~/.awesome-agent/shared/routes/sessions.md`.
+- **Sessions:** Only the user and the Receptionist settle a session, the Receptionist as soon as the work is done and shown. Settled means finished: never wake, message or change it. Not settled means it stands by: never snooze or archive it. Names are one to three plain words without a "Topic /" front, and they stay as they are. Groups, roles and naming rules: `~/.awesome-agent/shared/routes/sessions.md`.
 - **Effort cap:** Never set or suggest an effort above `xhigh` for any model, on any computer: no `max`, `ultra`, `persistent`, `ultrathink` or `ultracode`, for sessions, delegates, subagents, workflows and schedules. This beats any skill or guide that recommends more. Lower limits in the machine rules and `agent-usage` still apply. A request for maximum effort means more parallel work, not a higher setting.
 
 ## GET-YOUR-SHIT-TOGETHER PROTOCOL

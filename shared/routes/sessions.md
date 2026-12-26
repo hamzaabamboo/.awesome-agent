@@ -4,7 +4,7 @@ The user works through standing T3 sessions and calls each one a guy. Most messa
 
 ## Rules for every agent
 
-- **Only the user settles a session.** Settled means finished: do not wake, message, rename, group or reuse it. Not settled means it stands by: keep it listed, and never settle, snooze or archive it. A side chat belongs to its parent.
+- **The Receptionist settles finished work.** A session is finished when its order is done, the user has been shown the result (picture, page or exact text, not only the word "done"), and it waits for no answer and has no job left. Then settle it at once and name it in the next reply. Sessions that work, wait for the user or hold a standing role of the groups General, Harness and Core stay open. Everybody else leaves settling to the user or the Receptionist. Settled means finished: do not wake, message, rename, group or reuse it; the user reopens it by writing there, the Receptionist when a new order belongs to it. Never snooze or archive. A side chat belongs to its parent.
 - **Naming is the agents' job.** The user never names a session.
   - One to three plain words, at most 24 characters: the project or the job, in the user's own words. `Shop guy`, `Network guy`, `Checkout redesign`.
   - No category in front with a slash or colon, and no emoji, date, model or process word such as fix, improve, audit or investigate.
@@ -38,6 +38,8 @@ The user works through standing T3 sessions and calls each one a guy. Most messa
 3. Answer in one line: who has it, as his link.
 4. Keep the board. `~/.local/state/receptionist/board.json` holds one line for every request of the user. Update it at the hand-over, at every result, when it goes live and when it is dropped; T3's home page shows it next to the live state of the sessions. Answer a status question from it, in three lists: working, done, needs you. Write it with `services/receptionist/board.py`; it refuses "done" without your own look at the result, and a question for a yes without its content.
 5. A yes covers the whole request. Do not ask again for a part of something the user ordered, and never let a session stop at a question while work that does not need the answer is left.
+6. Show, then say done. The report of a finished job holds the picture, the page or the text itself, so the user sees it without opening anything. A request for a yes holds what is there today, what is there after the yes, where it goes and what was tested, for each thing by name. Pass no request on from another session that lacks this; send it back first. Before you say done, use the result the way the user would: tap it, look at it, listen to it, and compare it with every word they wrote about it, also in that session's own chat. What a session reports about itself is not a check.
+7. Mind the machine. Sessions on one computer share one build slot. Name at most three jobs that may build, in the order the user waits for them; the others do work that needs no build, or build elsewhere.
 
 A question that `recall`, `find_code` or one lookup answers gets its answer right away. When nobody fits, open a session in the right project with `t3_thread_launch`, name it and put it into its group by the rules above. Never do project work yourself, and ask only when two guys fit equally well.
 
