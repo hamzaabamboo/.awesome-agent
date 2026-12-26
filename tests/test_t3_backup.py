@@ -1,0 +1,250 @@
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SERVICE = Path(__file__).resolve().parents[1] / "services/t3-backup"
+sys.path.insert(0, str(SERVICE))
+os.environ["MACHINE_LIMITS"] = "{}"
+import backup
+
+THREADS, MESSAGES, ITEMS = backup.COUNTED[:3]
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        box = tempfile.TemporaryDirectory()
+        self.addCleanup(box.cleanup)
+        self.box = Path(box.name)
+        self.source, self.copies, self.state = self.box / "userdata", self.box / "copies", self.box / "state"
+        self.source.mkdir()
+        self.live = sqlite3.connect(self.source / backup.DATABASE, isolation_level=None, check_same_thread=False)
+        self.addCleanup(self.live.close)
+        self.live.execute("pragma journal_mode = wal")
+        for table in (THREADS, MESSAGES, ITEMS):
+            self.live.execute(f"create table {table} (id integer primary key, text)")
+        self.add(200)
+        (self.source / "settings.json").write_text("{}")
+        (self.source / "attachments").mkdir()
+        (self.source / "attachments/a.png").write_bytes(b"picture")
+        (self.source / "secrets").mkdir()
+        (self.source / "secrets/key.bin").write_bytes(b"secret")
+        self.told = []
+
+    def add(self, number, db=None):
+        for table in (THREADS, ITEMS):
+            (db or self.live).executemany(f"insert into {table} (text) values (?)", [("x" * 500,)] * number)
+
+    def tell(self, text):
+        self.told.append(text)
+
+    def run_once(self, minute=0, day=26, free=50.0):
+        now = time.struct_time((2026, 12, day, 12, minute, 0, 5, 360, 0))
+        make = backup.make
+        with mock.patch.object(backup, "make", lambda source, copies: make(source, copies, lambda: now)), \
+                mock.patch.object(backup, "disk_free", lambda folder: free), \
+                mock.patch("builtins.print"):
+            return backup.run(self.source, self.copies, self.state, self.tell)
+
+    def rows(self, name, table=ITEMS):
+        db = sqlite3.connect(self.copies / name / backup.DATABASE)
+        try:
+            return db.execute(f"select count(*) from {table}").fetchone()[0]
+        finally:
+            db.close()
+
+
+class Copy(Case):
+    def test_has_the_rows_that_are_only_in_the_log(self):
+        self.live.execute("pragma wal_checkpoint(truncate)")
+        self.live.execute("pragma wal_autocheckpoint = 0")
+        self.add(300)
+        name = backup.make(self.source, self.copies)
+        self.assertEqual(sorted(item.name for item in (self.copies / name).iterdir()), ["attachments", "copy.json", "settings.json", "statev2.sqlite"])
+        self.assertEqual(self.rows(name), 500)
+
+    def test_leaves_secrets_out_and_is_private(self):
+        name = backup.make(self.source, self.copies)
+        self.assertFalse(list(self.copies.rglob("*key.bin")))
+        self.assertEqual((self.copies / name).stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.copies / name / backup.DATABASE).stat().st_mode & 0o777, 0o600)
+
+    def test_is_whole_while_t3_keeps_writing(self):
+        stop = threading.Event()
+
+        def write():
+            db = sqlite3.connect(self.source / backup.DATABASE, isolation_level=None, timeout=20)
+            db.execute("pragma wal_autocheckpoint = 20")
+            while not stop.is_set():
+                self.add(5, db)
+            db.close()
+
+        writer = threading.Thread(target=write)
+        writer.start()
+        try:
+            for minute in range(8):
+                name = backup.make(self.source, self.copies, lambda: time.struct_time((2026, 12, 26, 12, minute, 0, 5, 360, 0)))
+                self.assertGreaterEqual(self.rows(name), 200)
+        finally:
+            stop.set()
+            writer.join()
+
+    def test_works_when_t3_is_closed(self):
+        self.live.close()
+        self.assertEqual(self.rows(backup.make(self.source, self.copies)), 200)
+
+    def test_never_changes_the_live_database(self):
+        self.live.close()
+        before = (self.source / backup.DATABASE).read_bytes()
+        backup.make(self.source, self.copies)
+        self.assertEqual((self.source / backup.DATABASE).read_bytes(), before)
+
+    def test_leftovers_of_a_broken_run_never_count(self):
+        (self.copies / ".new-2026-12-26-0600").mkdir(parents=True)
+        (self.copies / "2026-12-26-0700").mkdir()
+        self.assertEqual(backup.finished(self.copies), [])
+        name = backup.make(self.source, self.copies)
+        self.assertEqual(backup.finished(self.copies), [name])
+        self.assertFalse(list(self.copies.glob(".new-*")))
+
+
+class Failures(Case):
+    def damage(self):
+        self.live.execute("pragma wal_checkpoint(truncate)")
+        self.live.close()
+        with (self.source / backup.DATABASE).open("r+b") as file:
+            file.seek(4096 * 20)
+            file.write(b"\xff" * 4096 * 5)
+
+    def test_a_bad_copy_leaves_the_good_one_and_tells_once(self):
+        self.assertEqual(self.run_once(0), 0)
+        good = backup.finished(self.copies)
+        self.damage()
+        self.assertEqual([self.run_once(1), self.run_once(2)], [1, 1])
+        self.assertEqual(backup.finished(self.copies), good)
+        self.assertEqual(self.rows(good[0]), 200)
+        self.assertEqual(len(self.told), 1)
+        self.assertIn(good[0], self.told[0])
+
+    def test_tells_again_after_a_copy_worked(self):
+        with mock.patch.object(backup, "check", side_effect=backup.Bad("test")):
+            self.run_once(0)
+            self.run_once(1)
+        self.assertEqual(self.run_once(2), 0)
+        with mock.patch.object(backup, "check", side_effect=backup.Bad("test")):
+            self.run_once(3)
+        self.assertEqual(len(self.told), 2)
+
+    def test_a_message_that_did_not_arrive_is_tried_again(self):
+        with mock.patch.object(backup, "check", side_effect=backup.Bad("test")), mock.patch.object(self, "tell", return_value="refused") as telling:
+            self.run_once(0)
+            self.run_once(1)
+        self.assertEqual(telling.call_count, 2)
+
+    def test_missing_rows_are_bad(self):
+        name = backup.make(self.source, self.copies)
+        file = self.copies / name / backup.DATABASE
+        with self.assertRaisesRegex(backup.Bad, "200 rows"):
+            backup.check(file, {THREADS: 200, MESSAGES: 0, ITEMS: 201}, {THREADS: 200, MESSAGES: 0, ITEMS: 205})
+        with self.assertRaisesRegex(backup.Bad, "missing"):
+            backup.check(file, {THREADS: 200}, {THREADS: 200})
+
+    def test_a_full_disk_stops_it_before_it_writes(self):
+        self.assertEqual(self.run_once(0, free=2.0), 1)
+        self.assertFalse(self.copies.exists())
+
+
+class Tidy(Case):
+    def fake(self, *names):
+        for name in names:
+            (self.copies / name).mkdir(parents=True)
+            (self.copies / name / backup.PROOF).write_text("{}")
+            (self.copies / name / backup.DATABASE).write_text("")
+
+    def test_keeps_three_and_one_from_the_day_before(self):
+        names = ["2026-12-24-1800", "2026-12-25-0600", "2026-12-25-1800", "2026-12-26-0000", "2026-12-26-0600", "2026-12-26-1200", "2026-12-26-1800"]
+        self.assertEqual(sorted(backup.kept(names, "2026-12-26")), ["2026-12-25-1800", "2026-12-26-0600", "2026-12-26-1200", "2026-12-26-1800"])
+        self.assertEqual(backup.kept(names[:1], "2026-12-26"), {"2026-12-24-1800"})
+
+    def test_low_disk_drops_the_oldest_until_there_is_room(self):
+        names = ["2026-12-25-1800", "2026-12-26-0600", "2026-12-26-1200"]
+        self.fake(*names)
+        gone = backup.tidy(self.copies, "2026-12-26", lambda folder: 9 + 3 - len(backup.finished(self.copies)) + 1, 0)
+        self.assertEqual(gone, names[:1])
+
+    def test_low_disk_never_takes_the_last_one(self):
+        self.fake("2026-12-25-1800", "2026-12-26-0600")
+        self.assertEqual(backup.tidy(self.copies, "2026-12-26", lambda folder: 1.0, 0), ["2026-12-25-1800"])
+        self.assertEqual(backup.finished(self.copies), ["2026-12-26-0600"])
+
+    def test_touches_nothing_else_in_the_folder(self):
+        self.fake("2026-12-20-0600", "2026-12-26-0600")
+        (self.copies / "tools").mkdir()
+        backup.tidy(self.copies, "2026-12-26", lambda folder: 1.0, 0)
+        self.assertTrue((self.copies / "tools").is_dir())
+
+
+class Drive(Case):
+    def out(self, mount="/Volumes/Test", **about):
+        folder = self.box / "drive"
+        folder.mkdir(exist_ok=True)
+        with mock.patch.object(backup, "disk_free", lambda folder: 80.0):
+            return backup.copy_out(self.copies, folder, lambda folder: (Path(mount), {"Internal": False, **about}))
+
+    def test_only_an_external_drive_will_do(self):
+        backup.make(self.source, self.copies)
+        for mount, inside in (("/", False), ("/Volumes/Test", True), ("/Users/x/Library/CloudStorage/Drive", False)):
+            with self.assertRaisesRegex(backup.Bad, "external"):
+                self.out(mount, Internal=inside)
+
+    def test_copies_everything_and_compares(self):
+        name = backup.make(self.source, self.copies)
+        place, _ = self.out()
+        self.assertEqual(backup.files(place), backup.files(self.copies / name))
+        self.assertEqual(backup.finished(place.parent), [name])
+
+    def test_a_difference_leaves_nothing_behind(self):
+        backup.make(self.source, self.copies)
+        with mock.patch.object(backup, "digest", side_effect=iter("abcdefgh")), self.assertRaisesRegex(backup.Bad, "differs"):
+            self.out()
+        self.assertEqual(list((self.box / "drive/T3 backup").iterdir()), [])
+
+
+class Message(Case):
+    def test_goes_to_the_receptionist(self):
+        send = mock.Mock(return_value=mock.Mock(returncode=0))
+        import guard
+        with mock.patch.object(guard, "receiver", return_value="thread-1") as find, mock.patch.object(backup, "SOURCE", self.source):
+            self.assertIsNone(backup.tell("It failed.", send))
+        self.assertIsNone(find.call_args[0][1])
+        self.assertEqual(send.call_args[0][0][1:4], ["thread", "send", "thread-1"])
+        self.assertIn("not from the user", send.call_args[0][0][4])
+
+
+class Limits(unittest.TestCase):
+    def read(self, machine):
+        code = "import json, sys; sys.path.insert(0, sys.argv[1]); import backup; print(json.dumps(backup.LIMITS))"
+        env = {**{key: value for key, value in os.environ.items() if key != "MACHINE_LIMITS"}, "AGENT_MACHINE": machine}
+        return json.loads(subprocess.run([sys.executable, "-B", "-c", code, str(SERVICE)], capture_output=True, text=True, env=env, check=True).stdout)
+
+    def test_every_mac_has_its_own(self):
+        self.assertEqual([self.read(name)["low_disk_gb"] for name in ("a298", "tanyawats-macbook-pro", "unknown")], [11, 7, 11])
+        self.assertEqual(self.read("tanyawats-macbook-pro")["tell"], "Receptionist")
+
+
+class Install(unittest.TestCase):
+    def test_an_unknown_word_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as home:
+            done = subprocess.run([str(SERVICE / "install.sh"), "--what"], capture_output=True, text=True, env={**os.environ, "HOME": home})
+            self.assertEqual((done.returncode, os.listdir(home)), (2, []))
+
+
+if __name__ == "__main__":
+    unittest.main()

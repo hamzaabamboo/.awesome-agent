@@ -22,6 +22,7 @@ A repo-managed prompt and local-skill layer for Claude Code, Codex, Antigravity,
 - `shared/machines/limits.json` holds what a machine can carry. `meta/heavy` waits for enough free disk and little swap in use, and `shared/hooks/browser_limit.py` refuses one test browser session too many, in Claude, Codex and Antigravity.
 - `services/keep-going/` continues T3 sessions that a usage limit or a dropped connection stopped, with one message per stop. Off until its `install.sh` is run on a Mac.
 - `services/memory-guard/` ends the job that is about to fill the disk with swap, before the Mac freezes. Off until its `install.sh` is run on a Mac.
+- `services/t3-backup/` keeps checked copies of T3's database and settings, every six hours and after login, and says how to go back. Off until its `install.sh` is run on a Mac.
 - `shared/wrappers/`: Executable wrappers. Sync does not link them; the call in `meta/sync.sh` is commented out.
 
 ### `meta/`
