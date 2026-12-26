@@ -204,6 +204,38 @@ class Browsers(unittest.TestCase):
                         "echo 'npx playwright test' > notes.md", "node 'unclosed"):
             self.assertEqual(self.events(command), [], command)
 
+    def test_the_name_alone_starts_nothing(self):
+        for text in ('found(process(30, 1, "agent-browser-darwin-arm64", path="/x/agent-browser/bin/agent-browser-darwin-arm64"))\nsubprocess.run(["ps"])\n',
+                     'BROWSERS = ("Google Chrome for Testing", "agent-browser", ".cache/puppeteer")\nsubprocess.run(["ps"])\n',
+                     'DAEMON = "agent-browser"\nname.startswith(DAEMON)\nsubprocess.run(["ps"])\n', 'assert check("agent-browser --session a open http://x")\n',
+                     "subprocess.run(['agent-browser', '--session', name, 'close'], capture_output=True)\n",
+                     'print("use agent-browser for this")\n', 'HINT = re.compile(r"agent-browser\\b")\n'):
+            self.file("names.py", text)
+            self.assertEqual(self.events("python3 names.py"), [], text)
+        for path in ("tests/test_memory_guard.py", "services/memory-guard/jobs.py", "shared/hooks/browser_limit.py", "shared/hooks/browser_windows.py"):
+            self.assertEqual(self.events(f"python3 {ROOT / path}"), [], path)
+
+    def test_every_way_to_start_agent_browser(self):
+        package = "/x/lib/node_modules/agent-browser/bin"
+        for program in ("agent-browser", f"{package}/agent-browser", "npx agent-browser@0.45.1", "npx -y agent-browser@latest", "bunx agent-browser", "pnpm dlx agent-browser",
+                        f"{package}/agent-browser-darwin-arm64", "agent-browser-linux-x64", f"node {package}/agent-browser.js", "timeout 20 agent-browser"):
+            self.assertEqual(self.events(f"{program} --session a open http://x"), [("open", "a")], program)
+            self.file("start.sh", f"#!/bin/bash\n{program} --session a open http://x\n")
+            self.assertEqual(self.events("bash start.sh"), [("open", "a")], program)
+        self.assertEqual(self.events(f"{package}/agent-browser-darwin-arm64 --version"), [])
+
+    def test_every_way_to_start_it_from_a_script(self):
+        for name, text in (("a.mjs", "execFileSync('agent-browser', ['--session', id, 'open', url]);"), ("a.mjs", "spawn('/opt/x/bin/agent-browser', args)"),
+                           ("a.mjs", "execSync(`agent-browser --session ${id} open ${url}`)"), ("a.mjs", "exec(\"cd app && agent-browser open http://x\")"),
+                           ("a.mjs", "await $`agent-browser open ${url}`"), ("a.mjs", "spawn('npx', ['-y', 'agent-browser@latest', 'open', url])"),
+                           ("a.mjs", "const AB = process.env.AB || '/opt/x/agent-browser';\nexecFile(AB, ['open', url])"),
+                           ("a.py", "subprocess.run(['agent-browser', 'open', url])"), ("a.py", "subprocess.run(f\"agent-browser --session {s} open {u}\", shell=True)"),
+                           ("a.py", "os.system('agent-browser open http://x')"), ("a.py", "AB = \"agent-browser\"\nsubprocess.Popen([AB, 'open', url])"),
+                           ("a.py", "command = [\"/x/bin/agent-browser-darwin-arm64\", \"open\", url]\nsubprocess.run(command)")):
+            self.file(name, text)
+            self.assertEqual(self.events(f"{'python3' if name.endswith('py') else 'node'} {name}"), [("open", None)], text)
+        self.assertEqual(self.events("python3 - <<'E'\nimport subprocess\nsubprocess.run(['agent-browser', 'open', 'http://x'])\nE"), [("open", None)])
+
     def test_payloads_of_the_three_agents(self):
         env = {**os.environ, "MACHINE_LIMITS": '{"browser_sessions": 0.5}', "BROWSER_LIMIT_STATE": str(self.folder / "other.json"), "T3CODE_THREAD_ID": "t"}
         Path(env["BROWSER_LIMIT_STATE"]).write_text(json.dumps({"session x": ["t", time.time()]}))

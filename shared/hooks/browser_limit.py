@@ -28,6 +28,16 @@ TEST_BROWSER = re.compile(r"/\.agent-browser/browsers/|/ms-playwright/|/puppetee
 NO_BROWSER = re.compile(r"crashpad|^ffmpeg")
 RUNNER = re.compile(r"(?:node|bun|deno|tsx|npm|npx|pnpm|yarn|[Pp]ython[\d.]*)$")
 DAEMON = "agent-browser"
+PROGRAM = r"agent-browser(?:-(?:darwin|linux|win32)(?:-\w+)+)?(?:\.(?:js|exe))?"
+PROGRAM_NAME = re.compile(PROGRAM)
+PROGRAM_WORD = rf"(?:[^\s\"'`]*/)?{PROGRAM}(?:@[\w.^~-]+)?"
+STARTER = r"(?:\b(?:run|Popen|call|check_call|check_output|system|popen|spawn|spawnSync|exec|execSync|execFile|execFileSync|execa|sh|shell|bash)\s*\(|\$(?=`))"
+STARTS_PROGRAM = re.compile(
+    rf"{STARTER}\s*[frbu]*([\"'`])(?:[^\"'`\n]*[\s;&|(])?{PROGRAM_WORD}(?:\1|\s)"
+    rf"|\[\s*[frbu]*([\"'`]){PROGRAM_WORD}\2"
+    rf"|[\"'](?:npx|bunx|pnpx|dlx)[\"'][^\])]{{0,80}}[\"']{PROGRAM_WORD}[\"']")
+CLOSES = re.compile(r"[^\n;\])]*[\s\"'`]close\b")
+PROGRAM_VARIABLE = re.compile(rf"^\s*(?:(?:export|const|let|var)\s+)*(\w+)\s*=[^\n]*?([\"'`]){PROGRAM_WORD}\2", re.M)
 
 LIBRARY = re.compile(r"""["'](?:@playwright/test|playwright(?:-core|-extra)?|puppeteer(?:-core|-extra)?)["']""")
 PYTHON_LIBRARY = re.compile(r"^\s*(?:from|import)\s+(?:playwright|patchright|pyppeteer)\b", re.M)
@@ -125,6 +135,14 @@ def opens_browser(text, folder, python=False, seen=None):
     return False
 
 
+def starts_agent_browser(text):
+    """Whether a program runs agent-browser. Its name in a list, a comparison or a message is no start."""
+    if any(not CLOSES.match(text, match.end() - 1) for match in STARTS_PROGRAM.finditer(text)):
+        return True
+    names = {match[1] for match in PROGRAM_VARIABLE.finditer(text)}
+    return any(re.search(rf"(?:{STARTER}|\[)\s*(?:\[\s*)?{re.escape(name)}\s*[,\])]", text) for name in names)
+
+
 class Reader:
     """Lists what a command does with test browsers, in order: ("open", session), ("close", session) or ("run", None)."""
 
@@ -146,8 +164,8 @@ class Reader:
         for match in heavy_jobs.HEREDOC.finditer(command):
             line = command[command.rfind("\n", 0, match.start()) + 1:match.start()]
             program = re.search(r"\b(?:node|bun|deno|tsx|(python[\d.]*))\b", line)
-            if program and ">" not in line + match[3] and opens_browser(match[0], Path(folder), bool(program[1])):
-                self.events.append(("run", None))
+            if program and ">" not in line + match[3]:
+                self.read_code(match[0], Path(folder), bool(program[1]))
         try:
             parts = list(heavy_jobs.segments(command))
         except ValueError:
@@ -178,7 +196,7 @@ class Reader:
 
     def read_program(self, words, folder, written, depth):
         name, rest = re.sub(r"(?<=.)@[\w.^~-]+$|\.[cm]?js$", "", os.path.basename(words[0])), words[1:]
-        if name == DAEMON:
+        if PROGRAM_NAME.fullmatch(name):
             return self.read_agent_browser(rest)
         if name in {"playwright", "playwright-core", "playwright-cli"}:
             if set(rest[:3]) & (PLAYWRIGHT_VERBS if name != "playwright-cli" else {"open"}) and not {"--list", "--help", "-h"} & set(rest):
@@ -193,6 +211,9 @@ class Reader:
             return self.read(text, folder, depth + 1)
         if name in {".", "source"}:
             self.variables["AGENT_BROWSER_SESSION"] = None
+        file = next((at for at, word in enumerate(rest) if not word.startswith("-")), None)
+        if file is not None and RUNNER.match(name) and PROGRAM_NAME.fullmatch(os.path.basename(rest[file])):
+            return self.read_agent_browser(rest[file + 1:])
         if RUNNER.match(name) or name in {"ts-node", "uv"}:
             self.read_script(rest, folder, written, name.lower().startswith("python"))
         return None
@@ -243,9 +264,12 @@ class Reader:
             text, home = written.get(path.name) or read_file(path), path.parent
         else:
             return
+        self.read_code(text, home, python)
+
+    def read_code(self, text, home, python):
         if opens_browser(text, home, python):
             self.events.append(("run", None))
-        elif re.search(r"[\"'`]agent-browser\b", text):
+        elif starts_agent_browser(text):
             self.events.append(("open", None))
 
 
