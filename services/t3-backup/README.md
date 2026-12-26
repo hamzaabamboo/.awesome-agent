@@ -24,7 +24,7 @@ With each database copy: T3's settings, key bindings, the name of this environme
 
 - `userdata/secrets`, `clerk`, `connection-catalog.json`, `mcp-catalogs`, `providers` and `server-browser`, because they hold keys and logins. T3 makes new signing keys by itself. By hand after a restore: sign in to T3 Connect, pair the phone and other browsers again, link other computers again, connect Linear and MCP servers that need a login, sign in to Antigravity.
 - `~/.claude-work`, the managed work account, whose data is not copied anywhere. Its sessions can be read after a restore, but not continued.
-- Codex's other databases (`~/.codex/*.sqlite`) and `archived_sessions`. Codex keeps an index there; whether it can go on without it has not been tried.
+- Codex's other databases (`~/.codex/*.sqlite`) and `archived_sessions`. Codex keeps an index there and can continue a chat without it.
 - `browser-artifacts` (pictures and recordings from the browser), logs, caches and speech models.
 
 The database holds company chats, so copies stay on this Mac and its own drives. Never put them on another computer or in a cloud.
@@ -39,7 +39,7 @@ The database holds company chats, so copies stay on this Mac and its own drives.
 6. `~/.t3/bin/t3 doctor --dry-run` must say `Nothing to repair`. Then open T3 Code; sessions that were running and timers go on by themselves.
 
 Practised on December 26, 2026 in a throwaway folder with `t3 doctor --base-dir`, from a deliberately broken database. T3 itself was not opened on that copy, because it would have started the timers and running sessions a second time.
-The history was put back the same way: all files there, 600 of 600 compared ones identical. No agent was continued from it. Antigravity's part came back whole too, all 20 databases of one account passed `quick_check`; Antigravity was not started on it.
+The history was put back the same way: all files there, 600 of 600 compared ones identical. A throwaway chat of each was then continued from its copy: Claude after its file had been deleted, Codex under an ID that its index did not know. Both still knew what had been said, so Codex goes on without its index. Antigravity's part came back whole too, all 20 databases of one account passed `quick_check`; Antigravity was not started on it.
 
 ## A second copy on a drive
 
