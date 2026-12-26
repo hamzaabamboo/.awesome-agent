@@ -4,7 +4,7 @@ The Receptionist's list says what the user asked for, the sessions on this Mac s
 keeps the message; it is called only when something changed.
 """
 import base64
-from datetime import timedelta
+from datetime import datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -41,6 +41,11 @@ def short(text, width):
     if width == 0 or len(text) <= width:
         return text if width else ""
     return text[:width].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+
+
+def headline(text, link=None):
+    """Bold, and itself the link: a word for it at the end of the line would often stand alone on the next one."""
+    return f"**[{text.replace('[', '(').replace(']', ')')}]({link})**" if link else f"**{text}**"
 
 
 def public(link):
@@ -86,23 +91,22 @@ def line(name, request, session, width, now):
     if request is None:
         return f"**{session['title']}**"
     asked, result = plain(request["asked"]), plain(request.get("result")).rstrip(".")
-    parts = [f"**{asked}**"]
+    parts = [headline(asked, public(request.get("link")))]
     if result and result.lower() != asked.lower() and short(result, width):
         parts.append(short(result, width))
     if name == "done" and not request.get("checked"):
         parts.append("*not checked yet*")
     if name == "errands" and request.get("due"):
-        parts.append(f"by {request['due'][8:10].lstrip('0')}/{request['due'][5:7].lstrip('0')}")
-    if public(request.get("link")):
-        parts.append(f"[open]({request['link']})")
+        today, due = f"{now.astimezone():%Y-%m-%d}", datetime.fromisoformat(request["due"][:10])
+        parts.append("**overdue**" if request["due"] < today else "**today**" if request["due"][:10] == today else f"by {due.day} {due:%b}")
     return " · ".join(parts)
 
 
 def question(ask, width):
     if ask["private"]:
-        return f"🔒 **{ask['who']}** · [answer]({ask['link']})"
+        return f"🔒 {headline(ask['who'], ask['link'])}"
     asked = plain(ask["question"].split("\n")[0])
-    return " · ".join(filter(None, [f"**{ask['who']}**", short(asked[:1].upper() + asked[1:], width * 2), f"[answer]({ask['link']})"]))
+    return " · ".join(filter(None, [headline(ask["who"], ask["link"]), short(asked[:1].upper() + asked[1:], width * 2)]))
 
 
 def embeds(found, asks, now, old=None):

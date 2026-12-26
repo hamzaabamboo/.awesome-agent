@@ -61,16 +61,16 @@ class Phone(unittest.TestCase):
                   asks=[ask("c", "Letter guy")])
         self.assertEqual(self.text("Working now (3)"), "• **New shop**\n• **Far away**\n• **PC guy**")
         self.assertEqual(self.text("Not finished"), "• **Old mail**")
-        self.assertIn("**Letter guy** · May I print it? · [answer](https://app.t3.codes/threads/here/c)", self.text("Questions"))
+        self.assertIn("**[Letter guy](https://app.t3.codes/threads/here/c)** · May I print it?", self.text("Questions"))
 
     def test_done_since_yesterday_and_what_nobody_checked(self):
         self.show(request("Hat", "done", result="Print sheets are ready."), request("Bag", "done", checked=None, when=ago(2)), request("Long ago", "done", when=ago(60)))
         self.assertEqual(self.text("Done today and yesterday (2)"), "• **Hat** · Print sheets are ready\n• **Bag** · *not checked yet*")
 
     def test_errands_by_date_also_when_the_session_asks_something_else(self):
-        self.show(request("Try it", "needs_you", thread="a"), request("Pay", "needs_you", due="2026-12-31"), request("Post", "needs_you", thread="a", due="2026-12-28"),
+        self.show(request("Try it", "needs_you", thread="a"), request("Pay", "needs_you", due="2026-12-31"), request("Call", "needs_you", due="2026-12-27"), request("Bill", "needs_you", due="2026-12-20"), request("Post", "needs_you", thread="a", due="2026-12-28"),
                   sessions=[session("a", "Shop guy")], asks=[ask("a", "Shop guy")])
-        self.assertEqual(self.text("Only you"), "• **Post** · by 28/12\n• **Pay** · by 31/12")
+        self.assertEqual(self.text("Only you"), "• **Bill** · **overdue**\n• **Call** · **today**\n• **Post** · by 28 Dec\n• **Pay** · by 31 Dec")
 
     def test_a_company_session_leaves_only_its_name(self):
         firm = session("f", "Firm guy", True, private=True)
@@ -82,7 +82,7 @@ class Phone(unittest.TestCase):
     def test_no_paths_and_only_public_links(self):
         for link, shown in {"https://x.jp/a": True, "http://x.jp": False, "http://pixel.lan/": False, "https://192.168.3.2/": False, "https://nas.local": False, "/Users/me/a.pdf": False, None: False}.items():
             self.show(request(f"Shop {link and len(link)}", "done", result="Saved as ~/.config/shop/key.txt and /Users/me/a.pdf.", link=link))
-            self.assertEqual("[open]" in self.text("Done"), shown, link)
+            self.assertEqual("](" in self.text("Done"), shown, link)
             self.assertIn("Saved as key.txt and a.pdf", self.text("Done"))
 
     def test_eight_lines_a_list_and_all_of_it_fits_one_message(self):
