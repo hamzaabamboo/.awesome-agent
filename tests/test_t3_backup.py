@@ -14,6 +14,8 @@ SERVICE = Path(__file__).resolve().parents[1] / "services/t3-backup"
 sys.path.insert(0, str(SERVICE))
 os.environ["MACHINE_LIMITS"] = "{}"
 import backup
+import common
+import history
 
 THREADS, MESSAGES, ITEMS = backup.COUNTED[:3]
 
@@ -37,7 +39,8 @@ class Case(unittest.TestCase):
         (self.source / "secrets").mkdir()
         (self.source / "secrets/key.bin").write_bytes(b"secret")
         self.told = []
-        self.sources = {"claude-projects": self.box / "claude", "codex-sessions": self.box / "codex"}
+        self.sources = {"claude-projects": (self.box / "claude", history.take_folder), "codex-sessions": (self.box / "codex", history.take_folder),
+                        "antigravity": (self.box / "antigravity", history.take_antigravity)}
 
     def add(self, number, db=None):
         for table in (THREADS, ITEMS):
@@ -195,23 +198,26 @@ class Tidy(Case):
 class History(Case):
     def setUp(self):
         super().setUp()
-        self.chat = self.sources["claude-projects"] / "-code-game/abc.jsonl"
+        self.claude = self.box / "claude"
+        self.chat = self.claude / "-code-game/abc.jsonl"
         self.chat.parent.mkdir(parents=True)
         self.chat.write_text("line\n" * 100)
         (self.chat.parent / "test_credentials.md").write_text("login")
-        (self.chat.parent / "auth.json").write_text("login")
+        for name in ("auth.json", "site-login.md", "password-was-typed.md"):
+            (self.chat.parent / name).write_text("login")
+        (self.chat.parent / "no_coauthor.md").write_text("kept")
         (self.chat.parent / "author.json").write_text("kept")
 
     def test_takes_the_chats_and_no_logins(self):
-        self.assertEqual(backup.make_history(self.sources, self.copies, "2026-12-26"), 4)
+        self.assertEqual(backup.make_history(self.sources, self.copies, "2026-12-26"), 7)
         copy = self.copies / "agents/2026-12-26"
         self.assertEqual((copy / "claude-projects/-code-game/abc.jsonl").read_text(), self.chat.read_text())
-        self.assertEqual(sorted(item.name for item in (copy / "claude-projects/-code-game").iterdir()), ["abc.jsonl", "author.json"])
+        self.assertEqual(sorted(item.name for item in (copy / "claude-projects/-code-game").iterdir()), ["abc.jsonl", "author.json", "no_coauthor.md"])
         self.assertEqual((self.copies / "agents").stat().st_mode & 0o777, 0o700)
         self.assertTrue((self.chat.parent / "auth.json").exists())
 
     def test_the_managed_account_is_never_in_it(self):
-        self.assertFalse([path for path in backup.HISTORY.values() if ".claude-work" in str(path)])
+        self.assertFalse([path for path, _ in history.SOURCES.values() if ".claude-work" in str(path)])
 
     def test_only_the_newest_stays(self):
         backup.make_history(self.sources, self.copies, "2026-12-25")
@@ -226,28 +232,28 @@ class History(Case):
         backup.make_history(self.sources, self.copies, "2026-12-25")
         copy = self.box / "cut"
         (copy / "-code-game").mkdir(parents=True)
-        before = backup.sizes(self.sources["claude-projects"])
+        before = common.sizes(self.claude)
         with self.assertRaisesRegex(backup.Bad, "missing"):
-            backup.compare(self.sources["claude-projects"], copy, before)
+            history.compare(self.claude, copy, before)
         for name in before:
             (copy / name).write_text("x")
         with self.assertRaisesRegex(backup.Bad, "cut short"):
-            backup.compare(self.sources["claude-projects"], copy, before)
-        with mock.patch.object(backup, "compare", side_effect=backup.Bad("test")):
+            history.compare(self.claude, copy, before)
+        with mock.patch.object(history, "compare", side_effect=backup.Bad("test")):
             self.assertEqual([self.run_once(0), self.run_once(1)], [1, 1])
         self.assertEqual(backup.histories(self.copies), ["2026-12-25"])
         self.assertEqual(len(backup.finished(self.copies)), 2)
         self.assertEqual(len(self.told), 1)
 
     def test_files_that_grow_or_go_meanwhile_are_fine(self):
-        source, before = self.sources["claude-projects"], backup.sizes(self.sources["claude-projects"])
+        source, before = self.claude, common.sizes(self.claude)
         copy = self.box / "copy"
         subprocess.run(["/bin/cp", "-cRp", str(source), str(copy)], check=True)
         with self.chat.open("a") as file:
             file.write("more\n")
         (source / "-code-game/author.json").unlink()
         (copy / "-code-game/author.json").unlink()
-        backup.compare(source, copy, before)
+        history.compare(source, copy, before)
 
     def test_goes_before_any_database_when_the_disk_is_low(self):
         self.run_once(0)
@@ -259,6 +265,99 @@ class History(Case):
     def test_is_not_made_while_the_disk_is_low(self):
         self.assertEqual(self.run_once(0, free=8.0), 0)
         self.assertEqual(backup.histories(self.copies), [])
+
+
+class Antigravity(Case):
+    def setUp(self):
+        super().setUp()
+        self.account = self.box / "antigravity/0a1b/antigravity-acp"
+        for name in ("conversations", "brain/one", "annotations", "implicit", "cache", "log"):
+            (self.account / name).mkdir(parents=True)
+        for name in ("brain/one/plan.md", "annotations/a.pbtxt", "implicit/a.pb", "jetbox_summaries_proto.pb"):
+            (self.account / name).write_text("chat")
+        for name in ("antigravity-oauth-token", "cache/acp-auth-state.json", "log/acp-login-1.log", "settings.json", "new-login-of-tomorrow", "conversations-token"):
+            (self.account / name).write_text("login")
+        (self.account.parent / "config").mkdir()
+        (self.account.parent / "config/mcp_config.json").write_text("login")
+        self.chats = [self.database(name) for name in ("conversations/a.db", "conversation_summaries.db")]
+
+    def database(self, name):
+        db = sqlite3.connect(self.account / name, isolation_level=None)
+        self.addCleanup(db.close)
+        db.execute("pragma journal_mode = wal")
+        db.execute("pragma wal_autocheckpoint = 0")
+        db.execute("create table steps (text)")
+        db.executemany("insert into steps values (?)", [("x" * 300,)] * 400)
+        return db
+
+    def make(self):
+        backup.make_history(self.sources, self.copies, "2026-12-26")
+        return self.copies / "agents/2026-12-26/antigravity"
+
+    def steps(self, file):
+        db = sqlite3.connect(file)
+        try:
+            return db.execute("select count(*) from steps").fetchone()[0]
+        finally:
+            db.close()
+
+    def test_takes_six_names_and_nothing_beside_them(self):
+        place = self.make()
+        self.assertEqual([item.name for item in place.iterdir()], ["0a1b"])
+        self.assertEqual(sorted(item.name for item in (place / "0a1b").iterdir()), sorted(history.ANTIGRAVITY))
+        self.assertFalse([item for item in place.rglob("*") if item.is_file() and item.read_bytes() == b"login"])
+        self.assertEqual((place / "0a1b/brain/one/plan.md").read_text(), "chat")
+
+    def test_databases_come_with_what_is_only_in_their_log(self):
+        place = self.make() / "0a1b"
+        self.assertEqual(sorted(item.name for item in (place / "conversations").iterdir()), ["a.db"])
+        self.assertEqual([self.steps(place / name) for name in ("conversations/a.db", "conversation_summaries.db")], [400, 400])
+
+    def test_closed_databases_are_copied_and_left_alone(self):
+        for db in self.chats:
+            db.execute("pragma wal_checkpoint(truncate)")
+            db.close()
+        for left in self.account.rglob("*.db-*"):
+            left.unlink()
+        before = common.sizes(self.account)
+        self.assertEqual(self.steps(self.make() / "0a1b/conversations/a.db"), 400)
+        self.assertEqual(common.sizes(self.account), before)
+
+    def test_a_chat_that_is_being_written_is_whole(self):
+        stop = threading.Event()
+
+        def write():
+            db = sqlite3.connect(self.account / "conversations/a.db", isolation_level=None, timeout=20)
+            db.execute("pragma wal_autocheckpoint = 5")
+            while not stop.is_set():
+                db.execute("insert into steps values (?)", ("y" * 3000,))
+            db.close()
+
+        writer = threading.Thread(target=write)
+        writer.start()
+        try:
+            for _ in range(8):
+                self.assertGreaterEqual(self.steps(self.make() / "0a1b/conversations/a.db"), 400)
+        finally:
+            stop.set()
+            writer.join()
+
+    def test_a_broken_database_is_bad_and_the_old_copy_stays(self):
+        self.make()
+        (self.account / "conversations/b.db").write_bytes(b"SQLite format 3\0" + b"\xff" * 9000)
+        with self.assertRaisesRegex(backup.Bad, "b.db"):
+            backup.make_history(self.sources, self.copies, "2026-12-27")
+        self.assertEqual(backup.histories(self.copies), ["2026-12-26"])
+
+    def test_a_db_file_that_is_no_database_is_just_a_file(self):
+        (self.account / "brain/one/notes.db").write_text("chat")
+        self.assertEqual((self.make() / "0a1b/brain/one/notes.db").read_text(), "chat")
+
+    def test_a_link_to_a_login_is_not_followed(self):
+        (self.account / "implicit/a.pb").unlink()
+        (self.account / "implicit").rmdir()
+        (self.account / "implicit").symlink_to(self.account / "cache")
+        self.assertFalse((self.make() / "0a1b/implicit").exists())
 
 
 class Drive(Case):

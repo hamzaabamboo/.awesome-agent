@@ -16,7 +16,7 @@ The agents' history: 9,744 files in 16 seconds and 0.02 GB at first. 180 files w
 
 Limits per Mac: `t3_backup` in `shared/machines/limits.json`, with `low_disk_gb` (11), `too_low_gb` (3), `copies` (3) and `tell`, the name of the session that gets the message (Receptionist).
 
-4. **Takes the agents' own history along**, once a day: `~/.claude/projects` and `~/.codex/sessions`, cloned to `~/Backups/t3/agents/<day>`. Every file must be there and at least as long as when the copy began. Only the newest day stays. Files whose names say that they hold logins are left out. When the disk is low, this copy goes before any database.
+4. **Takes the agents' own history along**, once a day: `~/.claude/projects` and `~/.codex/sessions`, cloned to `~/Backups/t3/agents/<day>`. Every file must be there and at least as long as when the copy began. Only the newest day stays. Files whose names say that they hold logins are left out. From Antigravity, `~/.t3/userdata/providers/antigravity/*/antigravity-acp`, it takes exactly six names: `conversations`, `brain`, `annotations`, `implicit`, `conversation_summaries.db` and `jetbox_summaries_proto.pb`. Live logins lie beside them, so a name that is not on the list is never taken. Every chat there is a small database of its own and is copied and checked like T3's. When the disk is low, this copy goes before any database.
 
 With each database copy: T3's settings, key bindings, the name of this environment, and the attachments of chats.
 
@@ -35,11 +35,11 @@ The database holds company chats, so copies stay on this Mac and its own drives.
 2. Move the broken files away, all three: `mkdir ~/.t3/broken && mv ~/.t3/userdata/statev2.sqlite* ~/.t3/broken/`. An old `-wal` next to a restored database would damage it.
 3. Put the newest copy in place: `cp -c ~/Backups/t3/<name>/statev2.sqlite ~/.t3/userdata/`.
 4. Only if they are missing too: `cp -Rc ~/Backups/t3/<name>/{*.json,environment-id,desktop-host-scope,attachments} ~/.t3/userdata/` and delete `copy.json` there.
-5. Only if the agents' history is gone too: `cp -cRn ~/Backups/t3/agents/<day>/claude-projects/. ~/.claude/projects/` and the same with `codex-sessions` and `~/.codex/sessions/`. `-n` keeps files that are still there, and `cp` then ends with 1.
+5. Only if the agents' history is gone too: `cp -cRn ~/Backups/t3/agents/<day>/claude-projects/. ~/.claude/projects/` and the same with `codex-sessions` and `~/.codex/sessions/`. `-n` keeps files that are still there, and `cp` then ends with 1. For Antigravity: `cp -cRn ~/Backups/t3/agents/<day>/antigravity/<account>/. ~/.t3/userdata/providers/antigravity/<account>/antigravity-acp/`; before putting back a single `.db`, move the old one away together with its `-wal` and `-shm`.
 6. `~/.t3/bin/t3 doctor --dry-run` must say `Nothing to repair`. Then open T3 Code; sessions that were running and timers go on by themselves.
 
 Practised on December 26, 2026 in a throwaway folder with `t3 doctor --base-dir`, from a deliberately broken database. T3 itself was not opened on that copy, because it would have started the timers and running sessions a second time.
-The history was put back the same way: all files there, 600 of 600 compared ones identical. No agent was continued from it.
+The history was put back the same way: all files there, 600 of 600 compared ones identical. No agent was continued from it. Antigravity's part came back whole too, all 20 databases of one account passed `quick_check`; Antigravity was not started on it.
 
 ## A second copy on a drive
 

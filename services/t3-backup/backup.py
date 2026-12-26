@@ -21,7 +21,9 @@ import sys
 import time
 
 SERVICES = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(SERVICES.parent / "shared/guards"), str(SERVICES / "memory-guard")]
+sys.path += [str(SERVICES.parent / "shared/guards"), str(SERVICES / "memory-guard")]
+from common import GIB, Bad, begin, clone, connect, disk_free, whole
+from history import FOLDER as HISTORY_FOLDER, SOURCES, histories, make_history
 from limits import limits
 
 HOME = Path.home()
@@ -34,44 +36,15 @@ SETTINGS = ("settings.json", "client-settings.json", "desktop-settings.json", "k
 FOLDERS = ("attachments", "themes")
 COUNTED = ("orchestration_v2_projection_threads", "orchestration_v2_projection_messages", "orchestration_v2_projection_turn_items",
            "orchestration_v2_events", "projection_projects", "scheduled_tasks")
-HISTORY = {"claude-projects": HOME / ".claude/projects", "codex-sessions": HOME / ".codex/sessions"}
-HISTORY_FOLDER = "agents"
-LOGINS = re.compile(r"credential|^auth([-_.].*)?\.json$|^\.env|\.(pem|key|p12)$", re.I)
 NAME = re.compile(r"\d{4}-\d\d-\d\d-\d{4}")
-DAY = re.compile(r"\d{4}-\d\d-\d\d")
 PROOF = "copy.json"
 DATABASE_NAME, HISTORY_NAME = "T3's database", "the agents' history"
 LIMITS = {"copies": 3, "low_disk_gb": 11, "too_low_gb": 3, "tell": "Receptionist", **limits().get("t3_backup", {})}
-GIB = 1024 ** 3
-
-
-class Bad(Exception):
-    pass
-
-
-def disk_free(folder):
-    disk = os.statvfs(folder)
-    return disk.f_bavail * disk.f_frsize / GIB
-
-
-def connect(file, mode="ro"):
-    return sqlite3.connect(f"file:{file}?mode={mode}", uri=True, timeout=20, isolation_level=None)
 
 
 def count(db):
     there = {row[0] for row in db.execute("select name from sqlite_master where type = 'table'")}
     return {table: db.execute(f'select count(*) from "{table}"').fetchone()[0] for table in COUNTED if table in there}
-
-
-def begin(file):
-    db = connect(file)
-    db.execute("begin")
-    db.execute("select count(*) from sqlite_master").fetchone()
-    return db
-
-
-def clone(source, target):
-    subprocess.run(["/bin/cp", "-cRp", str(source), str(target)], check=True, capture_output=True, text=True)
 
 
 def snapshot(source, folder):
@@ -92,26 +65,10 @@ def snapshot(source, folder):
 
 
 def check(file, before, after):
-    """Folds the write-ahead log in, then reads every page. Raises Bad unless the copy is whole."""
-    try:
-        db = connect(file, "rw")
-        try:
-            db.execute("pragma cache_size = -65536")
-            db.execute("pragma wal_checkpoint(truncate)").fetchall()
-            found = [row[0] for row in db.execute("pragma quick_check")]
-            rows = count(db)
-        finally:
-            db.close()
-    except sqlite3.Error as error:
-        raise Bad(f"{type(error).__name__}: {error}") from error
-    if found != ["ok"]:
-        raise Bad(f"quick_check: {'; '.join(found[:3])}")
+    """Raises Bad unless the copy is whole and has the rows the live database had."""
+    rows = whole(file, count)
     if rows.keys() != before.keys():
         raise Bad("tables are missing")
-    for left in (file.with_name(f"{file.name}-wal"), file.with_name(f"{file.name}-shm")):
-        if left.name.endswith("-wal") and left.exists() and left.stat().st_size:
-            raise Bad("the write-ahead log could not be folded in")
-        left.unlink(missing_ok=True)
     for table, number in rows.items():
         low, high = sorted((before[table], after[table]))
         if not low <= number <= high:
@@ -160,63 +117,6 @@ def make(source, copies, now=time.localtime):
     finally:
         shutil.rmtree(fresh, ignore_errors=True)
     return name
-
-
-def sizes(folder):
-    found = {}
-    for place, _, names in os.walk(folder):
-        for name in names:
-            path = os.path.join(place, name)
-            try:
-                if not os.path.islink(path):
-                    found[os.path.relpath(path, folder)] = os.path.getsize(path)
-            except FileNotFoundError:
-                pass
-    return found
-
-
-def compare(source, copy, before):
-    """Agents go on writing at the end of their files, so a copy may be longer than before, but nothing may be missing."""
-    copied, live = sizes(copy), sizes(source)
-    for name, size in before.items():
-        if name in live and copied.get(name, -1) < min(size, live[name]):
-            raise Bad(f"{name} is {'cut short' if name in copied else 'missing'} in the copy")
-
-
-def histories(copies):
-    folder = copies / HISTORY_FOLDER
-    return sorted(item.name for item in folder.iterdir() if DAY.fullmatch(item.name) and (item / PROOF).is_file()) if folder.is_dir() else []
-
-
-def make_history(sources, copies, today):
-    """Clones the agents' own chat files. Only the newest copy stays; the one before goes after the new one is checked."""
-    folder = copies / HISTORY_FOLDER
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for left in folder.glob(".new-*"):
-        shutil.rmtree(left)
-    old, fresh = histories(copies), folder / f".new-{today}"
-    fresh.mkdir(mode=0o700)
-    started, count_of = time.monotonic(), {}
-    try:
-        for name, source in sources.items():
-            if not source.is_dir():
-                continue
-            before = sizes(source)
-            subprocess.run(["/bin/cp", "-cRp", str(source), str(fresh / name)], capture_output=True)
-            compare(source, fresh / name, before)
-            for file in list((fresh / name).rglob("*")):
-                if LOGINS.search(file.name) and not file.is_dir():
-                    file.unlink()
-            count_of[name] = len(before)
-        (fresh / PROOF).write_text(json.dumps({"made": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "files": count_of, "seconds": round(time.monotonic() - started)}, indent=1) + "\n")
-        fresh.rename(folder / today)
-    except OSError as error:
-        raise Bad(f"{type(error).__name__}: {error}") from error
-    finally:
-        shutil.rmtree(fresh, ignore_errors=True)
-    for name in old:
-        shutil.rmtree(folder / name)
-    return sum(count_of.values())
 
 
 def tidy(copies, today, free=disk_free, settle=2.0):
@@ -351,7 +251,7 @@ def run_history(sources, copies, state, telling=tell):
     return 0
 
 
-def run(source, copies, state, telling=tell, sources=HISTORY):
+def run(source, copies, state, telling=tell, sources=SOURCES):
     state.mkdir(parents=True, exist_ok=True)
     with (state / "lock").open("w") as lock:
         try:
