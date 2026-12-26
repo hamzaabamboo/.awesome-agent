@@ -23,6 +23,7 @@ A repo-managed prompt and local-skill layer for Claude Code, Codex, Antigravity,
 - `services/keep-going/` continues T3 sessions that a usage limit or a dropped connection stopped, with one message per stop. Off until its `install.sh` is run on a Mac.
 - `services/memory-guard/` ends the job that is about to fill the disk with swap, before the Mac freezes. Off until its `install.sh` is run on a Mac.
 - `services/t3-backup/` keeps checked copies of T3's database and settings, every six hours and after login, and says how to go back. Off until its `install.sh` is run on a Mac.
+- `services/receptionist/board.py` keeps one line for each request of the user, for T3's home page. It refuses "done" without an own look at the result, and a question for a yes without the picture or text it is about.
 - `shared/wrappers/`: Executable wrappers. Sync does not link them; the call in `meta/sync.sh` is commented out.
 
 ### `meta/`
