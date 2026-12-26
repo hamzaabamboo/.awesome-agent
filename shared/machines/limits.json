@@ -1,4 +1,4 @@
 {
   "a298": {"disk_free_gb": 10, "swap_used_gb": 8, "browser_sessions": 2},
-  "tanyawats-macbook-pro": {"t3_backup": {"low_disk_gb": 7}}
+  "tanyawats-macbook-pro": {"t3_backup": {"low_disk_gb": 7, "tell": "MacBook harness guy"}}
 }
